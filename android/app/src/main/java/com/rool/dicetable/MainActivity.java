@@ -1,6 +1,8 @@
 package com.rool.dicetable;
 
 import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
 import android.content.res.AssetManager;
 import android.graphics.Color;
 import android.os.Bundle;
@@ -11,6 +13,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.ValueCallback;
 import android.webkit.WebViewClient;
 import android.webkit.WebChromeClient;
 
@@ -30,6 +33,9 @@ import java.util.Map;
 public class MainActivity extends Activity {
 
     private static final String ORIGIN = "https://appassets.androidplatform.net";
+
+    private static final int FILE_CHOOSER_REQUEST = 4101;
+    private ValueCallback<Uri[]> fileCallback;
 
     private WebView webView;
 
@@ -51,7 +57,23 @@ public class MainActivity extends Activity {
         s.setAllowContentAccess(false);
         s.setBlockNetworkLoads(true);
         webView.setWebViewClient(new LocalAssetClient());
-        webView.setWebChromeClient(new WebChromeClient());
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                                             FileChooserParams params) {
+                if (fileCallback != null) { fileCallback.onReceiveValue(null); }
+                fileCallback = callback;
+                try {
+                    webView.setVisibility(View.INVISIBLE);
+                    startActivityForResult(params.createIntent(), FILE_CHOOSER_REQUEST);
+                    return true;
+                } catch (Exception e) {
+                    fileCallback = null;
+                    webView.setVisibility(View.VISIBLE);
+                    return false;
+                }
+            }
+        });
 
         setContentView(webView);
         hideSystemBars();
@@ -138,6 +160,27 @@ public class MainActivity extends Activity {
                         | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                         | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                         | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != FILE_CHOOSER_REQUEST) return;
+        Uri[] result = null;
+        if (resultCode == RESULT_OK && data != null) {
+            if (data.getClipData() != null) {
+                int n = data.getClipData().getItemCount();
+                result = new Uri[n];
+                for (int i = 0; i < n; i++) result[i] = data.getClipData().getItemAt(i).getUri();
+            } else if (data.getData() != null) {
+                result = new Uri[] { data.getData() };
+            }
+        }
+        if (fileCallback != null) {
+            fileCallback.onReceiveValue(result);
+            fileCallback = null;
+        }
+        if (webView != null) webView.setVisibility(View.VISIBLE);
     }
 
     @Override

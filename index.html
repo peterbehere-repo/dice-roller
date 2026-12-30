@@ -128,6 +128,9 @@
   .sounds { display:flex; flex-wrap:wrap; gap:6px; }
   .sounds button { padding:6px 11px; border-radius:8px; border:1px solid rgba(255,255,255,.14); background:rgba(255,255,255,.05); color:#e8e4d8; font-size:13px; font-weight:600; cursor:pointer; }
   .sounds button.on { background:linear-gradient(180deg,#e7b64f,#c68f2b); color:#221605; border-color:#e7b64f; }
+  #customSoundRow { display:none; }
+  #customSoundRow.show { display:flex; }
+  #customSoundFile { flex:1; min-width:0; font-size:12px; color:#cfd6dd; }
   .hint { margin-top:10px; font-size:11px; color:#67717c; }
   #totalPop {
     position:fixed; top:9%; left:50%; transform:translateX(-50%); z-index:5; pointer-events:none;
@@ -200,6 +203,9 @@
   </div>
   <div class="lbl">Table sound</div>
   <div class="sounds" id="sounds" role="radiogroup" aria-label="Dice hit sound"></div>
+  <div class="row" id="customSoundRow" style="margin-top:8px">
+    <input id="customSoundFile" type="file" accept="audio/*" aria-label="Upload custom sound">
+  </div>
   <div class="lbl">Configuration</div>
   <div class="row" id="cfgRow">
     <select id="cfgList" aria-label="Saved configurations"></select>
@@ -1260,7 +1266,9 @@ addEventListener('pointerdown', ensureAudio, { once:false });
 addEventListener('keydown', ensureAudio, { once:false });
 addEventListener('touchstart', ensureAudio, { once:false, passive:true });
 let lastSound = 0;
-const SOUND_NAMES = ['Classic', 'Wood', 'Glass', 'Metal', 'Felt', 'Dog', 'Cat'];
+const SOUND_NAMES = ['Classic', 'Wood', 'Glass', 'Metal', 'Dog', 'Cat', 'Custom'];
+const SOUND_SCHEMA = 2;   // bump when the order of SOUND_NAMES changes
+const LEGACY_SOUND = { 0: 0, 1: 1, 2: 2, 3: 3, 4: 0, 5: 4, 6: 5 };   // v1 (had Felt) -> current
 let soundStyle = 0;
 let noiseBuf = null;
 function getNoise() {
@@ -1307,11 +1315,7 @@ function playHit(style, impact, t) {
       toneHit(t, 'triangle', 1400 + Math.random() * 300, 1100, vol * 0.4, 0.2);
       noiseHit(t, vol * 0.15, 0.03, 3000, 2);
       break;
-    case 4: // Felt: soft muffled thud
-      noiseHit(t, vol * 0.6, 0.06, 320, 0.6);
-      toneHit(t, 'sine', 110, 60, vol * 0.35, 0.06);
-      break;
-    case 5: { // Dog: recorded bark sample; synth fallback until it loads
+    case 4: { // Dog: recorded bark sample; synth fallback until it loads
       if (playSample(5, vol, t)) break;
       const f0 = 300 + Math.random() * 80;
       toneHit(t, 'sawtooth', f0, f0 * 0.45, vol * 0.55, 0.13);
@@ -1319,7 +1323,7 @@ function playHit(style, impact, t) {
       toneHit(t + 0.10, 'sawtooth', f0 * 1.1, f0 * 0.5, vol * 0.35, 0.10);
       break;
     }
-    case 6: { // Cat: recorded meow sample; synth fallback until it loads
+    case 5: { // Cat: recorded meow sample; synth fallback until it loads
       if (playSample(6, vol, t)) break;
       const base = 620 + Math.random() * 120;
       const o = audioCtx.createOscillator(), g = audioCtx.createGain();
@@ -1340,18 +1344,61 @@ function playHit(style, impact, t) {
       noiseHit(t, vol * 0.12, dur * 0.6, 2200, 1.5);
       break;
     }
+    case 6: { // Custom: user-uploaded sound; falls back to Classic if none
+      if (playSample(6, vol * 0.9, t, false)) break;
+      toneHit(t, 'triangle', 140 + Math.random() * 160, 70, vol, 0.09);
+      break;
+    }
     default: // Classic: original triangle clack
       toneHit(t, 'triangle', 140 + Math.random() * 160, 70, vol, 0.09);
   }
 }
-/* real recorded samples for Dog (5) and Cat (6); synthesized fallback until loaded.
+/* real recorded samples for Dog (4), Cat (5) and the user's Custom sound (6);
+   synthesized fallback until loaded.
    Credits: bark.mp3 = "Barking.ogg" by Piecesofuk (Wikimedia Commons, CC BY-SA 4.0);
    meow.mp3 = "Meow.ogg" by Dcrosby (Wikimedia Commons, CC BY-SA 3.0). */
-const SAMPLE_FILES = { 5: './vendor/sounds/bark.mp3', 6: './vendor/sounds/meow.mp3' };
+const SAMPLE_FILES = { 4: './vendor/sounds/bark.mp3', 5: './vendor/sounds/meow.mp3' };
 const sampleData = {}, sampleBufs = {};
+let customSoundName = '';
 for (const k in SAMPLE_FILES) {
   fetch(SAMPLE_FILES[k]).then(r => r.ok ? r.arrayBuffer() : null).then(ab => { if (ab) sampleData[k] = ab; }).catch(() => {});
 }
+/* custom sound persisted in IndexedDB as { name, bytes } */
+function idbOpen() {
+  return new Promise((res, rej) => {
+    try {
+      const rq = indexedDB.open('diceTable', 1);
+      rq.onupgradeneeded = () => { rq.result.createObjectStore('sounds'); };
+      rq.onsuccess = () => res(rq.result);
+      rq.onerror = () => rej(rq.error);
+    } catch (e) { rej(e); }
+  });
+}
+async function idbGet() {
+  const db = await idbOpen();
+  return new Promise((res, rej) => {
+    const rq = db.transaction('sounds', 'readonly').objectStore('sounds').get('custom');
+    rq.onsuccess = () => res(rq.result || null);
+    rq.onerror = () => rej(rq.error);
+  });
+}
+async function idbSet(rec) {
+  const db = await idbOpen();
+  return new Promise((res, rej) => {
+    const tx = db.transaction('sounds', 'readwrite');
+    tx.objectStore('sounds').put(rec, 'custom');
+    tx.oncomplete = () => res(true);
+    tx.onerror = () => rej(tx.error);
+  });
+}
+function useCustomSample(bytes, name) {
+  customSoundName = name || '';
+  if (!bytes) return;
+  sampleData[6] = bytes;
+  delete sampleBufs[6];
+  if (audioCtx) { try { audioCtx.decodeAudioData(bytes.slice(0), b => { sampleBufs[6] = b; }, () => {}); } catch (e) {} }
+}
+idbGet().then(rec => { if (rec && rec.bytes) useCustomSample(rec.bytes, rec.name); }).catch(() => {});
 function getSampleBuf(style) {
   if (sampleBufs[style]) return sampleBufs[style];
   if (audioCtx && sampleData[style]) {
@@ -1359,12 +1406,12 @@ function getSampleBuf(style) {
   }
   return null;
 }
-function playSample(style, vol, t) {
+function playSample(style, vol, t, vary = true) {
   const buf = getSampleBuf(style);
   if (!buf) return false;
   const src = audioCtx.createBufferSource(), g = audioCtx.createGain();
   src.buffer = buf;
-  src.playbackRate.value = style === 5 ? 0.95 + Math.random() * 0.15 : 0.96 + Math.random() * 0.1;
+  src.playbackRate.value = !vary ? 1 : style === 4 ? 0.95 + Math.random() * 0.15 : 0.96 + Math.random() * 0.1;
   g.gain.setValueAtTime(vol * 1.35, t);
   src.connect(g).connect(audioCtx.destination);
   src.start(t);
@@ -1533,6 +1580,22 @@ document.getElementById('edges').oninput = (e) => {
 };
 /* ---- table sound selector ---- */
 const $sounds = document.getElementById('sounds');
+const $customSoundRow = document.getElementById('customSoundRow');
+const $customSoundFile = document.getElementById('customSoundFile');
+$customSoundFile.onchange = async () => {
+  const f = $customSoundFile.files && $customSoundFile.files[0];
+  if (!f) return;
+  try {
+    const bytes = await f.arrayBuffer();
+    useCustomSample(bytes, f.name);
+    try { await idbSet({ name: f.name, bytes }); } catch (e) {}
+    soundStyle = 6;
+    ensureAudio();
+    if (audioCtx) playHit(6, 7, audioCtx.currentTime);
+    syncUI(); saveSettings();
+  } catch (e) {}
+  $customSoundFile.value = '';
+};
 SOUND_NAMES.forEach((name, i) => {
   const b = document.createElement('button');
   b.textContent = name; b.dataset.style = i;
@@ -1637,6 +1700,8 @@ function syncUI() {
     b.classList.toggle('on', on);
     b.setAttribute('aria-checked', on ? 'true' : 'false');
   }
+  $customSoundRow.classList.toggle('show', soundStyle === 6);
+  if (soundStyle === 6 && customSoundName) $customSoundFile.title = 'Current: ' + customSoundName;
   $edges.value = edgeMode;
   const spec = currentSpec();
   $roll.textContent = rolling ? 'ROLLING\u2026' : `ROLL ${specLabel(spec)}`;
@@ -1680,7 +1745,11 @@ function loadSettings() {
   momentumMul = num(s.momentumMul, 1, 10, momentumMul);
   sizeMul = num(s.sizeMul, 1, 4, sizeMul);
   if (s.edgeMode === 0 || s.edgeMode === 1 || s.edgeMode === 2) edgeMode = s.edgeMode;
-  if (Number.isInteger(s.soundStyle) && s.soundStyle >= 0 && s.soundStyle < SOUND_NAMES.length) soundStyle = s.soundStyle;
+  if (Number.isInteger(s.soundStyle)) {
+    let st = s.soundStyle;
+    if (s.soundSchema !== SOUND_SCHEMA) st = LEGACY_SOUND[st] ?? 0;   // v1: ... Metal, Felt, Dog, Cat
+    if (st >= 0 && st < SOUND_NAMES.length) soundStyle = st;
+  }
   if ([4, 6, 8, 10, 12, 20, 100].includes(s.dieType)) dieType = s.dieType;
   if (typeof s.count === 'number' && isFinite(s.count)) count = Math.round(num(s.count, 1, 10, count));
   if (dieType === 100) count = 1;
@@ -1705,7 +1774,7 @@ function writeConfigs(c) {
   try { localStorage.setItem(CFG_KEY, JSON.stringify(c)); } catch (e) {}
 }
 function currentConfig() {
-  return { dieType, count, customMode, customDice, weight, gravityMul, momentumMul, sizeMul, edgeMode, soundStyle, cam: getCameraState() };
+  return { dieType, count, customMode, customDice, weight, gravityMul, momentumMul, sizeMul, edgeMode, soundStyle, soundSchema: SOUND_SCHEMA, cam: getCameraState() };
 }
 function applyConfig(cfg) {
   const num = (v, lo, hi, def) => (typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def);
@@ -1722,7 +1791,11 @@ function applyConfig(cfg) {
   momentumMul = num(cfg.momentumMul, 1, 10, momentumMul);
   sizeMul = num(cfg.sizeMul, 1, 4, sizeMul);
   if (cfg.edgeMode === 0 || cfg.edgeMode === 1 || cfg.edgeMode === 2) edgeMode = cfg.edgeMode;
-  if (Number.isInteger(cfg.soundStyle) && cfg.soundStyle >= 0 && cfg.soundStyle < SOUND_NAMES.length) soundStyle = cfg.soundStyle;
+  if (Number.isInteger(cfg.soundStyle)) {
+    let st = cfg.soundStyle;
+    if (cfg.soundSchema !== SOUND_SCHEMA) st = LEGACY_SOUND[st] ?? 0;
+    if (st >= 0 && st < SOUND_NAMES.length) soundStyle = st;
+  }
   world.gravity.set(0, -24 * gravityMul, 0);
   setCameraState(cfg.cam);
   // refresh dice already on the table so size/edges changes are visible immediately
