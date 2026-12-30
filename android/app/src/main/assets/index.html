@@ -1294,7 +1294,7 @@ let panelCollapsed = false;
 function setPanelCollapsed(c) {
   panelCollapsed = c;
   if (isMobileLayout()) {
-    if (c) $panel.style.height = '36px'; // grab strip only; height stays free otherwise
+    if (c) $panel.style.height = '64px'; // grab strip + title/version row only
   } else {
     $panel.classList.toggle('collapsed', c);
     $panel.style.height = '';
@@ -1346,7 +1346,7 @@ function grabRelease(e) {
   grabDrag = null;
   $panel.style.transition = '';
   const h = $panel.getBoundingClientRect().height;
-  if (h < 90) setPanelCollapsed(true); // basically minimized -> snap fully down
+  if (h < 90) setPanelCollapsed(true); // basically minimized -> snap to title strip
   else setPanelCollapsed(false); // keep the released height (mobile branch leaves it alone)
 }
 for (const t of ['pointerup', 'pointercancel']) $panelGrab.addEventListener(t, grabRelease);
@@ -1373,7 +1373,8 @@ $panelTab.addEventListener('pointermove', e => {
   if (Math.hypot(e.clientX - tabSwipe.x, e.clientY - tabSwipe.y) > 40) { tabSwipe = null; setPanelCollapsed(false); }
 });
 for (const t of ['pointerup', 'pointercancel']) $panelTab.addEventListener(t, () => tabSwipe = null);
-try { if (localStorage.getItem('panelCollapsed') === '1') setPanelCollapsed(true); } catch {}
+// start with the sheet lowered on phones: only the grab strip, title and version show
+try { if (isMobileLayout() || localStorage.getItem('panelCollapsed') === '1') setPanelCollapsed(true); } catch {}
 
 for (const s of [4, 6, 8, 10, 12, 20, 100]) {
   const b = document.createElement('button');
