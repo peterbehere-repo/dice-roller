@@ -2,7 +2,8 @@
 
 The version number is fixed at **1.2.28** for app and APK builds. Changes are logged here instead; each APK build increments Android `versionCode` so it installs as an update over the previous one (versionCode 6 = current).
 
-## Unreleased (version string 1.2.28, versionCode 8)
+## Unreleased (version string 1.2.28, versionCode 9)
+- Custom dice selection: a Custom button beside Count toggles mixed sets — each tap on a die type adds one of it (up to 10; d100 only alone), a count badge shows on each chosen die, and removable tags (e.g. 3× d6) list the selection. Rolls and history labels show the mix (e.g. 3d6 + 1d20). Saved with configurations and remember-last.
 - App starts with the bottom menu sheet lowered to a 64px strip, showing only the title and version number; drag the handle up to open the controls.
 - Configurations auto-save: no Save tap needed after edits — the active named configuration updates live, and the camera view (orbit position, zoom and target) is part of the saved configuration and of remember-last.
 - Android app: configurations panel — save named configurations (die type, count, edges, size, weight, gravity, momentum), load, delete; last-used setup remembered across restarts.

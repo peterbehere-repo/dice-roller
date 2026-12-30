@@ -106,6 +106,17 @@
   #cfgRow button:hover { color:#e8e4d8; background:rgba(255,255,255,.12); }
   #cfgName { flex:1; min-width:0; height:32px; border-radius:8px; border:1px solid rgba(255,255,255,.14); background:rgba(255,255,255,.05); color:#e8e4d8; font-size:13px; padding:0 8px; box-sizing:border-box; }
   #cfgName::placeholder { color:#6b7682; }
+
+
+  #countRow #customBtn { width:auto; height:30px; padding:0 10px; margin-left:auto; font-size:12px; font-weight:700; letter-spacing:.06em; }
+  #countRow #customBtn.on { background:#d9a441; color:#1a1206; border-color:#d9a441; }
+  #customTags { display:none; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  #customTags.show { display:flex; }
+  .ctag { display:inline-flex; align-items:center; gap:6px; padding:4px 6px 4px 10px; border-radius:999px; background:rgba(217,164,65,.16); border:1px solid rgba(217,164,65,.5); color:#f0c96a; font-size:13px; font-weight:700; }
+  .ctag button { width:18px; height:18px; padding:0; border-radius:999px; border:none; background:rgba(255,255,255,.12); color:#e8e4d8; font-size:12px; line-height:1; cursor:pointer; }
+  .types button .badge { position:absolute; top:-5px; right:-4px; min-width:17px; height:17px; border-radius:999px; background:#d9a441; color:#1a1206; font-size:11px; font-weight:800; line-height:17px; text-align:center; padding:0 4px; }
+  .types button { position:relative; overflow:visible; }
+  .types button.picked { border-color:#d9a441; }
   #history { list-style:none; overflow-y:auto; flex:1; min-height:60px; margin-top:6px; scrollbar-width:thin; scrollbar-color:#3a4450 transparent; }
   #history li {
     display:flex; justify-content:space-between; align-items:center; gap:8px;
@@ -156,7 +167,9 @@
     <span id="count">2</span>
     <button id="plus">+</button>
     <span class="lbl" style="margin:0 0 0 2px">dice</span>
+    <button id="customBtn" title="Custom mixed dice selection">Custom</button>
   </div>
+  <div id="customTags" aria-live="polite"></div>
   <div class="lbl">Edges</div>
   <div class="row" id="edgesRow">
     <input id="edges" type="range" min="0" max="2" step="1" value="2">
@@ -1261,11 +1274,12 @@ function clack(impact) {
 }
 
 /* ---------------- game state & UI ---------------- */
-let dieType = 6, count = 2, edgeMode = 2, weight = 1.0, gravityMul = 1.0, momentumMul = 1.0, sizeMul = 1.0, rolling = false, rollStart = 0, simTime = 0, simSpeed = 1, currentGBoost = 0;
+let dieType = 6, count = 2, customMode = false, customDice = {}, edgeMode = 2, weight = 1.0, gravityMul = 1.0, momentumMul = 1.0, sizeMul = 1.0, rolling = false, rollStart = 0, simTime = 0, simSpeed = 1, currentGBoost = 0;
 const EDGE_NAMES = ['None', 'Chamfer', 'Round'];
 window.__dbg = () => ({ weight, edgeMode, sizeMul, rolling, panelCollapsed, typeCache, count: activeDice.map(d=>({x:d.body.position.x.toFixed(2),y:d.body.position.y.toFixed(2),z:d.body.position.z.toFixed(2)})), scene, camera, controls, renderer, world, meshes: activeDice.map(d=>d.mesh), dice: activeDice, floaters: floaters.length });
 let history = [];
 let activeConfig = null;
+let lastRollLabel = '';
 try { history = JSON.parse(localStorage.getItem('diceHistory') || '[]'); } catch (e) { history = []; }
 
 const $types = document.getElementById('types');
@@ -1380,7 +1394,15 @@ for (const s of [4, 6, 8, 10, 12, 20, 100]) {
   const b = document.createElement('button');
   b.textContent = 'd' + s;
   if (s === 100) b.className = 'special';
-  b.onclick = () => { dieType = s; if (s === 100) count = 1; syncUI(); saveSettings(); };
+  b.onclick = () => {
+    if (customMode) {
+      const tot = customTotal();
+      if (s === 100 ? tot !== 0 : tot >= 10) return;   // d100 is always rolled alone; 10 dice max
+      customDice[s] = (customDice[s] || 0) + 1;
+      syncUI(); saveSettings(); return;
+    }
+    dieType = s; if (s === 100) count = 1; syncUI(); saveSettings();
+  };
   b.dataset.sides = s;
   $types.appendChild(b);
 }
@@ -1403,6 +1425,53 @@ document.getElementById('edges').oninput = (e) => {
   }
   saveSettings();
 };
+/* ---- custom mixed dice selection ---- */
+const DIE_TYPES = [4, 6, 8, 10, 12, 20, 100];
+function customTotal() {
+  let t = 0;
+  for (const s of DIE_TYPES) t += customDice[s] || 0;
+  return t;
+}
+function customSpec() {
+  const out = [];
+  for (const s of DIE_TYPES) for (let i = 0; i < (customDice[s] || 0); i++) out.push(s);
+  return out;
+}
+function specLabel(spec) {
+  const counts = new Map();
+  for (const s of spec) counts.set(s, (counts.get(s) || 0) + 1);
+  const parts = [];
+  for (const s of DIE_TYPES) if (counts.get(s)) parts.push(`${counts.get(s)}d${s}`);
+  return parts.join(' + ');
+}
+function currentSpec() {
+  if (customMode) { const sp = customSpec(); if (sp.length) return sp; }
+  return Array.from({ length: count }, () => dieType);
+}
+const $customBtn = document.getElementById('customBtn');
+const $customTags = document.getElementById('customTags');
+$customBtn.onclick = () => {
+  customMode = !customMode;
+  if (customMode && customTotal() === 0) customDice = { [dieType]: count };
+  syncUI(); saveSettings();
+};
+function renderCustomTags() {
+  $customTags.innerHTML = '';
+  for (const s of DIE_TYPES) {
+    const c = customDice[s] || 0;
+    if (!c) continue;
+    const tag = document.createElement('span');
+    tag.className = 'ctag';
+    tag.textContent = `${c}× d${s}`;
+    const x = document.createElement('button');
+    x.textContent = '×';
+    x.setAttribute('aria-label', `Remove one d${s}`);
+    x.onclick = (e) => { e.stopPropagation(); customDice[s] = Math.max(0, (customDice[s] || 0) - 1); if (!customDice[s]) delete customDice[s]; syncUI(); saveSettings(); };
+    tag.appendChild(x);
+    $customTags.appendChild(tag);
+  }
+}
+
 loadSettings();                             // last-used config survives a reload
 syncUI();
 weight = Math.max(1, weight);
@@ -1414,7 +1483,25 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyR' || e.code === 'Space') { e.preventDefault(); roll(); }
 });
 function syncUI() {
-  for (const b of $types.children) b.classList.toggle('on', +b.dataset.sides === dieType);
+  for (const b of $types.children) {
+    const sd = +b.dataset.sides;
+    b.classList.toggle('on', !customMode && sd === dieType);
+    b.classList.toggle('picked', customMode && (customDice[sd] || 0) > 0);
+    b.querySelector('.badge')?.remove();
+    if (customMode && customDice[sd]) {
+      const bd = document.createElement('span'); bd.className = 'badge'; bd.textContent = customDice[sd];
+      b.appendChild(bd);
+    }
+  }
+  $customBtn.classList.toggle('on', customMode);
+  $customBtn.textContent = customMode ? 'Custom ✓' : 'Custom';
+  $customTags.classList.toggle('show', customMode);
+  if (customMode) renderCustomTags();
+  $countRow.classList.toggle('disabled', !customMode && dieType === 100);
+  document.getElementById('minus').style.visibility = customMode ? 'hidden' : '';
+  document.getElementById('plus').style.visibility = customMode ? 'hidden' : '';
+  $count.style.visibility = customMode ? 'hidden' : '';
+  for (const el of $countRow.querySelectorAll('.lbl')) el.style.visibility = customMode ? 'hidden' : '';
   $count.textContent = count;
   $weightVal.textContent = weight.toFixed(2).replace(/\.?0+$/, '') + '×';
   $weight.value = Math.round(weight * 100);
@@ -1426,8 +1513,8 @@ function syncUI() {
   $size.value = Math.round(sizeMul * 100);
   $edgesVal.textContent = EDGE_NAMES[edgeMode];
   $edges.value = edgeMode;
-  $countRow.classList.toggle('disabled', dieType === 100);
-  $roll.textContent = rolling ? 'ROLLING\u2026' : `ROLL ${count}d${dieType === 100 ? '100' : dieType}`;
+  const spec = currentSpec();
+  $roll.textContent = rolling ? 'ROLLING\u2026' : `ROLL ${specLabel(spec)}`;
 }
 function saveHistory() {
   try { localStorage.setItem('diceHistory', JSON.stringify(history.slice(0, 100))); } catch (e) {}
@@ -1471,6 +1558,11 @@ function loadSettings() {
   if ([4, 6, 8, 10, 12, 20, 100].includes(s.dieType)) dieType = s.dieType;
   if (typeof s.count === 'number' && isFinite(s.count)) count = Math.round(num(s.count, 1, 10, count));
   if (dieType === 100) count = 1;
+  if (typeof s.customMode === 'boolean') customMode = s.customMode;
+  if (s.customDice && typeof s.customDice === 'object') {
+    customDice = {};
+    for (const k of DIE_TYPES) if (s.customDice[k] > 0) customDice[k] = Math.min(10, Math.round(s.customDice[k]));
+  }
   setCameraState(s.cam);
   if (typeof s.activeConfig === 'string') activeConfig = s.activeConfig;
 }
@@ -1487,13 +1579,18 @@ function writeConfigs(c) {
   try { localStorage.setItem(CFG_KEY, JSON.stringify(c)); } catch (e) {}
 }
 function currentConfig() {
-  return { dieType, count, weight, gravityMul, momentumMul, sizeMul, edgeMode, cam: getCameraState() };
+  return { dieType, count, customMode, customDice, weight, gravityMul, momentumMul, sizeMul, edgeMode, cam: getCameraState() };
 }
 function applyConfig(cfg) {
   const num = (v, lo, hi, def) => (typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def);
   if ([4, 6, 8, 10, 12, 20, 100].includes(cfg.dieType)) dieType = cfg.dieType;
   if (typeof cfg.count === 'number' && isFinite(cfg.count)) count = Math.round(num(cfg.count, 1, 10, count));
   if (dieType === 100) count = 1;
+  if (typeof cfg.customMode === 'boolean') customMode = cfg.customMode;
+  if (cfg.customDice && typeof cfg.customDice === 'object') {
+    customDice = {};
+    for (const k of DIE_TYPES) if (cfg.customDice[k] > 0) customDice[k] = Math.min(10, Math.round(cfg.customDice[k]));
+  }
   weight = num(cfg.weight, 1, 5, weight);
   gravityMul = num(cfg.gravityMul, 1, 5, gravityMul);
   momentumMul = num(cfg.momentumMul, 1, 10, momentumMul);
@@ -1613,15 +1710,18 @@ function roll() {
   for (const f of floaters) removeFloater(f);
   floaters.length = 0;
 
-  const info = getType(dieType, sizeMul);
-  const n = count;
+  const spec = currentSpec();
+  lastRollLabel = specLabel(spec);
+  const n = spec.length;
   const tuning = applyWeightTuning(weight);
   currentGBoost = tuning.gBoost;
   for (let i = 0; i < n; i++) {
+    const sides = spec[i];
+    const info = getType(sides, sizeMul);
     const mesh = makeDieMesh(info, sizeMul);
     const body = new CANNON.Body({
       mass:0.3 * weight,
-      shape:makeCannonShape(dieType, info),
+      shape:makeCannonShape(sides, info),
       material:dieMat,
       linearDamping:0.28 * Math.pow(weight, -0.15),
       angularDamping:0.4 * Math.pow(weight, -0.10),
@@ -1669,7 +1769,7 @@ function roll() {
     scene.add(mesh);
     world.addBody(body);
     // value is decided by physics — nothing is drawn up front
-    activeDice.push({ mesh, body, info, sides:dieType, value:null, done:false, restFrames:0, nudges:0, sizeMul });
+    activeDice.push({ mesh, body, info, sides, value:null, done:false, restFrames:0, nudges:0, sizeMul });
   }
 }
 // Read a die's value from its settled orientation. Returns null when the face
@@ -1804,7 +1904,7 @@ function finishRoll() {
   });
   const values = activeDice.map(d => d.value);
   const total = values.reduce((a, b) => a + b, 0);
-  const label = `${activeDice.length}d${activeDice[0].sides}`;
+  const label = lastRollLabel || specLabel(activeDice.map(d => d.sides));
   activeDice.forEach((d, i) => {
     const size = d.info.sphere ? d.info.size : (d.info.size ? d.info.size * 1.8 : 0.6);
     spawnFloater(new THREE.Vector3(d.body.position.x, d.body.position.y, d.body.position.z), values[i], size);
