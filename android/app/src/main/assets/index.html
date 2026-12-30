@@ -125,6 +125,9 @@
   #history li:nth-child(odd) { background:rgba(255,255,255,.04); }
   #history li .sum { font-weight:700; color:#f0c96a; font-size:14px; }
   #history li .det { color:#7d8792; font-size:11px; margin-left:6px; }
+  .sounds { display:flex; flex-wrap:wrap; gap:6px; }
+  .sounds button { padding:6px 11px; border-radius:8px; border:1px solid rgba(255,255,255,.14); background:rgba(255,255,255,.05); color:#e8e4d8; font-size:13px; font-weight:600; cursor:pointer; }
+  .sounds button.on { background:linear-gradient(180deg,#e7b64f,#c68f2b); color:#221605; border-color:#e7b64f; }
   .hint { margin-top:10px; font-size:11px; color:#67717c; }
   #totalPop {
     position:fixed; top:9%; left:50%; transform:translateX(-50%); z-index:5; pointer-events:none;
@@ -195,6 +198,8 @@
     <input id="momentum" type="range" min="100" max="1000" step="25" value="100">
     <span id="momentumVal">1.0×</span>
   </div>
+  <div class="lbl">Table sound</div>
+  <div class="sounds" id="sounds" role="radiogroup" aria-label="Dice hit sound"></div>
   <div class="lbl">Configuration</div>
   <div class="row" id="cfgRow">
     <select id="cfgList" aria-label="Saved configurations"></select>
@@ -1255,22 +1260,68 @@ addEventListener('pointerdown', ensureAudio, { once:false });
 addEventListener('keydown', ensureAudio, { once:false });
 addEventListener('touchstart', ensureAudio, { once:false, passive:true });
 let lastSound = 0;
+const SOUND_NAMES = ['Classic', 'Wood', 'Glass', 'Metal', 'Felt'];
+let soundStyle = 0;
+let noiseBuf = null;
+function getNoise() {
+  if (!noiseBuf) {
+    const len = Math.floor(audioCtx.sampleRate * 0.3);
+    noiseBuf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  }
+  return noiseBuf;
+}
+function noiseHit(t, vol, dur, freq, q) {
+  const src = audioCtx.createBufferSource(), f = audioCtx.createBiquadFilter(), g = audioCtx.createGain();
+  src.buffer = getNoise();
+  f.type = 'lowpass'; f.frequency.value = freq; f.Q.value = q || 1;
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  src.connect(f).connect(g).connect(audioCtx.destination);
+  src.start(t); src.stop(t + dur + 0.02);
+}
+function toneHit(t, type, f0, f1, vol, dur) {
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f0, t);
+  o.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.8);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(audioCtx.destination);
+  o.start(t); o.stop(t + dur + 0.01);
+}
+function playHit(style, impact, t) {
+  const vol = Math.min(0.45, (0.05 + impact * 0.022) * 1.5);  // 50% louder
+  switch (style) {
+    case 1: // Wood: dull low knock
+      toneHit(t, 'sine', 200 + Math.random() * 60, 90, vol * 0.9, 0.08);
+      noiseHit(t, vol * 0.35, 0.05, 700, 0.8);
+      break;
+    case 2: // Glass: bright high ping
+      toneHit(t, 'sine', 2100 + Math.random() * 500, 1700, vol * 0.5, 0.14);
+      toneHit(t, 'sine', 3300 + Math.random() * 400, 2800, vol * 0.25, 0.09);
+      break;
+    case 3: // Metal: ringing clang
+      toneHit(t, 'square', 620 + Math.random() * 200, 480, vol * 0.32, 0.22);
+      toneHit(t, 'triangle', 1400 + Math.random() * 300, 1100, vol * 0.4, 0.2);
+      noiseHit(t, vol * 0.15, 0.03, 3000, 2);
+      break;
+    case 4: // Felt: soft muffled thud
+      noiseHit(t, vol * 0.6, 0.06, 320, 0.6);
+      toneHit(t, 'sine', 110, 60, vol * 0.35, 0.06);
+      break;
+    default: // Classic: original triangle clack
+      toneHit(t, 'triangle', 140 + Math.random() * 160, 70, vol, 0.09);
+  }
+}
 function clack(impact) {
   if (!audioCtx || impact < 1.2) return;
   if (audioCtx.state === 'suspended') { audioCtx.resume().catch(() => {}); return; }
   const now = performance.now();
   if (now - lastSound < 55) return;
   lastSound = now;
-  const t = audioCtx.currentTime;
-  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-  o.type = 'triangle';
-  o.frequency.setValueAtTime(140 + Math.random() * 160, t);
-  o.frequency.exponentialRampToValueAtTime(70, t + 0.07);
-  const vol = Math.min(0.45, (0.05 + impact * 0.022) * 1.5);  // 50% louder
-  g.gain.setValueAtTime(vol, t);
-  g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
-  o.connect(g).connect(audioCtx.destination);
-  o.start(t); o.stop(t + 0.1);
+  playHit(soundStyle, impact, audioCtx.currentTime);
 }
 
 /* ---------------- game state & UI ---------------- */
@@ -1425,6 +1476,20 @@ document.getElementById('edges').oninput = (e) => {
   }
   saveSettings();
 };
+/* ---- table sound selector ---- */
+const $sounds = document.getElementById('sounds');
+SOUND_NAMES.forEach((name, i) => {
+  const b = document.createElement('button');
+  b.textContent = name; b.dataset.style = i;
+  b.setAttribute('role', 'radio');
+  b.onclick = () => {
+    soundStyle = i;
+    ensureAudio();
+    if (audioCtx) playHit(i, 7, audioCtx.currentTime);   // preview the hit sound
+    syncUI(); saveSettings();
+  };
+  $sounds.appendChild(b);
+});
 /* ---- custom mixed dice selection ---- */
 const DIE_TYPES = [4, 6, 8, 10, 12, 20, 100];
 function customTotal() {
@@ -1512,6 +1577,11 @@ function syncUI() {
   $sizeVal.textContent = sizeMul.toFixed(2).replace(/\.?0+$/, '') + '×';
   $size.value = Math.round(sizeMul * 100);
   $edgesVal.textContent = EDGE_NAMES[edgeMode];
+  for (const b of $sounds.children) {
+    const on = +b.dataset.style === soundStyle;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
+  }
   $edges.value = edgeMode;
   const spec = currentSpec();
   $roll.textContent = rolling ? 'ROLLING\u2026' : `ROLL ${specLabel(spec)}`;
@@ -1555,6 +1625,7 @@ function loadSettings() {
   momentumMul = num(s.momentumMul, 1, 10, momentumMul);
   sizeMul = num(s.sizeMul, 1, 4, sizeMul);
   if (s.edgeMode === 0 || s.edgeMode === 1 || s.edgeMode === 2) edgeMode = s.edgeMode;
+  if (Number.isInteger(s.soundStyle) && s.soundStyle >= 0 && s.soundStyle < SOUND_NAMES.length) soundStyle = s.soundStyle;
   if ([4, 6, 8, 10, 12, 20, 100].includes(s.dieType)) dieType = s.dieType;
   if (typeof s.count === 'number' && isFinite(s.count)) count = Math.round(num(s.count, 1, 10, count));
   if (dieType === 100) count = 1;
@@ -1579,7 +1650,7 @@ function writeConfigs(c) {
   try { localStorage.setItem(CFG_KEY, JSON.stringify(c)); } catch (e) {}
 }
 function currentConfig() {
-  return { dieType, count, customMode, customDice, weight, gravityMul, momentumMul, sizeMul, edgeMode, cam: getCameraState() };
+  return { dieType, count, customMode, customDice, weight, gravityMul, momentumMul, sizeMul, edgeMode, soundStyle, cam: getCameraState() };
 }
 function applyConfig(cfg) {
   const num = (v, lo, hi, def) => (typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def);
@@ -1596,6 +1667,7 @@ function applyConfig(cfg) {
   momentumMul = num(cfg.momentumMul, 1, 10, momentumMul);
   sizeMul = num(cfg.sizeMul, 1, 4, sizeMul);
   if (cfg.edgeMode === 0 || cfg.edgeMode === 1 || cfg.edgeMode === 2) edgeMode = cfg.edgeMode;
+  if (Number.isInteger(cfg.soundStyle) && cfg.soundStyle >= 0 && cfg.soundStyle < SOUND_NAMES.length) soundStyle = cfg.soundStyle;
   world.gravity.set(0, -24 * gravityMul, 0);
   setCameraState(cfg.cam);
   // refresh dice already on the table so size/edges changes are visible immediately
