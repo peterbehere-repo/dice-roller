@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dice Table v1.2.21</title>
+<title>Dice Table v1.2.28</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
   html,body { width:100%; height:100%; overflow:hidden; background:#0c1014; font-family:"Segoe UI",system-ui,-apple-system,sans-serif; }
@@ -17,7 +17,55 @@
     color:#e8e4d8; box-shadow:0 8px 32px rgba(0,0,0,.5); z-index:10;
   }
   #panel h1 { font-size:19px; letter-spacing:.14em; text-transform:uppercase; color:#d9a441; margin-bottom:12px; font-weight:600; }
+  .phead { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:12px; }
+  .phead h1 { margin-bottom:0; }
+  #panelGrab { display:none; touch-action:none; padding:6px 0 2px; margin:-4px 0 8px; cursor:grab; }
+  #panelGrab span { display:block; width:44px; height:4px; border-radius:2px; background:rgba(255,255,255,.22); margin:0 auto; }
+  #panelGrab:active { cursor:grabbing; }
+  #panelGrab:active span { background:rgba(255,255,255,.4); }
+  #histBtn {
+    position:fixed; top:8px; right:8px; z-index:11; display:none; align-items:center;
+    padding:10px 16px; border-radius:999px; border:1px solid rgba(255,255,255,.14); cursor:pointer;
+    background:rgba(12,16,22,.84); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
+    color:#e8e4d8; font-size:15px; font-weight:600; letter-spacing:.06em; box-shadow:0 8px 32px rgba(0,0,0,.5);
+  }
+  #histOverlay { position:fixed; inset:0; z-index:12; display:none; align-items:center; justify-content:center; background:rgba(0,0,0,.55); }
+  #histOverlay.open { display:flex; }
+  #histCard {
+    width:min(340px,86vw); max-height:70vh; background:#141a22; border:1px solid rgba(255,255,255,.12);
+    border-radius:14px; padding:14px; box-shadow:0 12px 40px rgba(0,0,0,.6); display:flex; flex-direction:column;
+    position:relative;
+  }
+  #histCard #history { max-height:52vh; }
+  #histClose { position:absolute; top:12px; right:12px; width:34px; height:34px; border-radius:999px; border:1px solid rgba(255,255,255,.14); background:rgba(12,16,22,.9); color:#e8e4d8; font-size:15px; cursor:pointer; padding:0; box-shadow:0 8px 32px rgba(0,0,0,.5); }
+  #histClose:hover { color:#e8e4d8; }
+  @media (max-width:700px) { #panelGrab { display:block; } #panel { overflow:hidden; } }
   #panel h1 #ver { font-size:11px; vertical-align:middle; color:#8a94a0; letter-spacing:.08em; margin-left:6px; }
+  #collapseBtn {
+    width:30px; height:30px; flex:0 0 30px; border-radius:8px; border:1px solid rgba(255,255,255,.14);
+    background:rgba(255,255,255,.05); color:#e8e4d8; font-size:15px; line-height:1; cursor:pointer; padding:0;
+  }
+  #collapseBtn:hover { background:rgba(255,255,255,.12); }
+  #panel { transition:transform .28s ease, height .28s ease; }
+  #panel.collapsed { transform:translateX(calc(-100% - 24px)); }
+  #panelTab {
+    display:flex; align-items:center; gap:7px;
+    padding:9px 14px; border-radius:999px; border:1px solid rgba(255,255,255,.14); cursor:pointer;
+    background:rgba(12,16,22,.84); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
+    color:#e8e4d8; font-size:13px; font-weight:600; letter-spacing:.06em; box-shadow:0 8px 32px rgba(0,0,0,.5);
+    transition:transform .28s ease, opacity .28s ease;
+  }
+  #panelTab:hover { background:rgba(28,34,44,.9); }
+  #panelTab .ic { color:#d9a441; font-size:14px; }
+  #tabRoll {
+    padding:10px 21px; border:none; border-radius:999px; cursor:pointer;
+    background:linear-gradient(180deg,#e7b64f,#c68f2b); color:#221605; font-size:15px; font-weight:800; letter-spacing:.1em;
+    box-shadow:0 3px 12px rgba(217,164,65,.28);
+  }
+  #tabRoll:hover { filter:brightness(1.08); }
+  #tabRoll:active { transform:translateY(1px); }
+  #tabBar { position:fixed; left:16px; top:16px; z-index:11; display:none; align-items:center; gap:8px; }
+  body.panel-hidden #tabBar { display:flex; }
   .lbl { font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:#8a94a0; margin:10px 0 6px; }
   .types { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
   .types button {
@@ -74,14 +122,25 @@
     100% { opacity:0; transform:translateX(-50%) scale(1); }
   }
   @media (max-width:700px) {
-    #panel { left:8px; right:8px; width:auto; top:auto; bottom:8px; max-height:46vh; padding:12px; }
+    #panel { left:8px; right:8px; width:auto; top:auto; bottom:8px; max-height:none; padding:12px; }
+    #collapseBtn { display:none; }
+    #panelTab { display:none; }
+    #tabBar { left:8px; top:8px; bottom:auto; }
+    #panel #roll { display:none; }
+    #tabBar { display:flex; }
+    #panel #histSec { display:none; }
+    #histBtn { display:flex; }
   }
 </style>
 </head>
 <body>
 <div id="scene"></div>
 <div id="panel">
-  <h1>Dice Table <span id="ver">v1.2.21</span></h1>
+  <div id="panelGrab" aria-hidden="true"><span></span></div>
+  <div class="phead">
+    <h1>Dice Table <span id="ver">v1.2.28</span></h1>
+    <button id="collapseBtn" aria-label="Collapse panel" aria-expanded="true" title="Collapse panel">&lsaquo;</button>
+  </div>
   <div class="lbl">Die type</div>
   <div class="types" id="types"></div>
   <div class="lbl">Count</div>
@@ -118,9 +177,17 @@
   </div>
   <button id="roll">ROLL</button>
   <div id="last"></div>
-  <div class="hist-head"><span class="lbl" style="margin:0">History</span><button id="clear">Clear</button></div>
-  <ul id="history"></ul>
+  <div id="histSec">
+    <div class="hist-head"><span class="lbl" style="margin:0">History</span><button id="clear">Clear</button></div>
+    <ul id="history"></ul>
+  </div>
   <div class="hint">Drag to orbit &middot; Scroll to zoom &middot; R or Space to roll</div>
+</div>
+<button id="histBtn" aria-label="Show roll history">History</button>
+<div id="histOverlay"><div id="histCard"></div><button id="histClose" aria-label="Close history">✕</button></div>
+<div id="tabBar">
+  <button id="panelTab" aria-label="Show Dice Table panel"><span class="ic">&#9776;</span> Dice</button>
+  <button id="tabRoll" aria-label="Roll dice">ROLL</button>
 </div>
 <div id="totalPop"></div>
 
@@ -134,37 +201,8 @@ import * as CANNON from './vendor/cannon-es.js';
 
 /* ---------------- constants ---------------- */
 const PHI = (1 + Math.sqrt(5)) / 2;
-const TYPES = {
-  4:   { name:'d4',   faces:4,   maxCount:true },
-  6:   { name:'d6',   faces:6,   maxCount:true },
-  8:   { name:'d8',   faces:8,   maxCount:true },
-  10:  { name:'d10',  faces:10,  maxCount:true },
-  12:  { name:'d12',  faces:12,  maxCount:true },
-  20:  { name:'d20',  faces:20,  maxCount:true },
-  100: { name:'d100', faces:100, maxCount:false },
-};
-
 /* ---------------- texture helpers ---------------- */
 const cell = 256;
-function drawCell(ctx, x, y, val, fs) {
-  ctx.fillStyle = '#f5efdd';
-  ctx.fillRect(x, y, cell, cell);
-  const g = ctx.createLinearGradient(x, y, x + cell, y + cell);
-  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(60,40,20,.10)');
-  ctx.fillStyle = g; ctx.fillRect(x, y, cell, cell);
-  ctx.strokeStyle = 'rgba(90,60,30,.35)'; ctx.lineWidth = 5;
-  ctx.strokeRect(x + 3, y + 3, cell - 6, cell - 6);
-  if (val != null) {
-    ctx.fillStyle = '#a01c22';
-    ctx.font = `700 ${fs || cell * 0.46}px Georgia, serif`;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(String(val), x + cell / 2, y + cell / 2 + cell * 0.03);
-    if (val === 6 || val === 9) {
-      // underline 6 and 9 so orientation is unambiguous when read upside-down
-      ctx.fillRect(x + cell / 2 - cell * 0.14, y + cell * 0.72, cell * 0.28, cell * 0.035);
-    }
-  }
-}
 const PIPS = {
   1:[[0,0]],
   2:[[-1,-1],[1,1]],
@@ -202,15 +240,130 @@ function makePipAtlas(values, cols) {
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
   return { tex, rows, cols };
 }
-function makeAtlas(values, cols, fontScale = 1) {
+/* Per-face glyph fitting. Each face's flat region (its inset polygon, normalized to the
+   atlas cell) is searched for the rotation + center + font size that make that face's
+   number fill the face as fully as possible. Readability tie-break: prefer the standard
+   upright orientation unless a rotated layout wins by a real margin. */
+const FIT = { marginFrac: 0.94, rotGainFrac: 0.14 }; // keep 6% inset margin; rotated text must beat upright by 14%
+function polyArea(p) {
+  let a = 0;
+  for (let i = 0; i < p.length; i++) { const q = p[i], r = p[(i + 1) % p.length]; a += q[0] * r[1] - r[0] * q[1]; }
+  return a / 2;
+}
+function pointInConvex(p, x, y) {
+  const sgn = polyArea(p) > 0 ? 1 : -1;
+  for (let i = 0; i < p.length; i++) {
+    const a = p[i], b = p[(i + 1) % p.length];
+    if (((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0])) * sgn < -1e-9) return false;
+  }
+  return true;
+}
+function fitGlyphInCell(poly, text, ctx) {
+  // poly: face outline in cell pixel coords (convex). Returns {angle,size,cx,cy}.
+  const REF = 100;
+  ctx.font = `700 ${REF}px Georgia, serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const m = ctx.measureText(text);
+  const w0 = m.width;
+  const a0 = m.actualBoundingBoxAscent || REF * 0.36;
+  let d0 = m.actualBoundingBoxDescent || REF * 0.14;
+  let uh = 0;                                       // 6/9 underline allowance below the ink box
+  if (text === '6' || text === '9') {
+    uh = REF * 0.09;
+    d0 += uh + REF * 0.02;                          // underline sits just under the glyph
+  }
+  // candidate centers: centroid, bbox center, grid points inside the polygon
+  const xs = poly.map(p => p[0]), ys = poly.map(p => p[1]);
+  const bx0 = Math.min(...xs), bx1 = Math.max(...xs), by0 = Math.min(...ys), by1 = Math.max(...ys);
+  const ctr = poly.reduce((s, p) => [s[0] + p[0], s[1] + p[1]], [0, 0]).map(v => v / poly.length);
+  const centers = [[(bx0 + bx1) / 2, (by0 + by1) / 2], ctr];
+  for (let gi = 1; gi < 6; gi++) for (let gj = 1; gj < 6; gj++) {
+    const x = bx0 + (bx1 - bx0) * gi / 6, y = by0 + (by1 - by0) * gj / 6;
+    if (pointInConvex(poly, x, y)) centers.push([x, y]);
+  }
+  // worst-case max scale for a center: binary search the largest font whose
+  // rotated ink box (all four corners) stays inside the polygon
+  const bestFor = (ang, cx, cy) => {
+    const co = Math.cos(ang), si = Math.sin(ang);
+    const fit = s => {
+      const hw = w0 * s / REF / 2, hy = (a0 + d0) * s / REF / 2, yc = (d0 - a0) * s / REF / 2;
+      for (const [ex, ey] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        const px = cx + (ex * hw * co - (ey * hy + yc) * si);
+        const py = cy + (ex * hw * si + (ey * hy + yc) * co);
+        if (!pointInConvex(poly, px, py)) return false;
+      }
+      return true;
+    };
+    let lo = 2, hi = cell * 0.9;
+    if (!fit(lo)) return 0;
+    for (let it = 0; it < 14; it++) { const mid = (lo + hi) / 2; if (fit(mid)) lo = mid; else hi = mid; }
+    return lo;
+  };
+  let best = null;
+  for (const deg of [0, 90]) {
+    const ang = deg * Math.PI / 180;
+    for (const [cx, cy] of centers) {
+      const s = bestFor(ang, cx, cy) * FIT.marginFrac;
+      if (!best || s > best.s + 1e-6) best = { s, ang, cx, cy };
+    }
+  }
+  if (!best) return { angle: 0, size: cell * 0.2, cx: ctr[0], cy: ctr[1] };
+  // readability preference: upright when it nearly matches the best fit
+  const up = (() => {
+    let r = null;
+    for (const [cx, cy] of centers) {
+      const s = bestFor(0, cx, cy) * FIT.marginFrac;
+      if (!r || s > r.s) r = { s, ang: 0, cx, cy };
+    }
+    return r;
+  })();
+  if (up.s >= best.s * (1 - FIT.rotGainFrac)) best = up;
+  return { angle: best.ang, size: best.s, cx: best.cx, cy: best.cy };
+}
+function makeAtlas(values, cols, layouts) {
   const rows = Math.ceil(values.length / cols);
   const cv = document.createElement('canvas');
   cv.width = cols * cell; cv.height = rows * cell;
   const ctx = cv.getContext('2d');
-  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) drawCell(ctx, c * cell, r * cell, values[r * cols + c], cell * 0.46 * fontScale);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const x = c * cell, y = r * cell, val = values[r * cols + c];
+    drawBase(ctx, x, y);
+    if (val == null) continue;
+    const L = layouts[r * cols + c] || { angle: 0, size: cell * 0.46, cx: cell / 2, cy: cell / 2 };
+    ctx.save();
+    ctx.translate(x + L.cx, y + L.cy);
+    ctx.rotate(L.angle);
+    ctx.fillStyle = '#a01c22';
+    ctx.font = `700 ${L.size}px Georgia, serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(String(val), 0, 0);
+    if (val === 6 || val === 9) {
+      const mm = ctx.measureText(String(val));
+      const uh2 = L.size * 0.09;
+      const uw2 = Math.min(mm.width * 0.95, ctx.measureText('0').width);
+      const dy = (mm.actualBoundingBoxDescent || L.size * 0.03) + uh2 / 2 + L.size * 0.02;
+      ctx.fillRect(-uw2 / 2, dy - uh2 / 2, uw2, uh2);
+    }
+    ctx.restore();
+  }
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
   return { tex, rows, cols };
+}
+
+const FIT_PAD = 0.055;                       // atlas cell inset (matches chamferGeometry's pad)
+const fitCtx = document.createElement('canvas').getContext('2d');
+function fitLayouts(polys, values) {
+  // face outline (normalized, original maxr = 1) -> cell pixel coords, then fit
+  return polys.map((poly, fi) => {
+    const val = values[fi];
+    if (val == null) return null;
+    const pts = poly.map(pn => [
+      (FIT_PAD + (pn[0] / 2 + 0.5) * (1 - 2 * FIT_PAD)) * cell,
+      cell - (FIT_PAD + (pn[1] / 2 + 0.5) * (1 - 2 * FIT_PAD)) * cell
+    ]);
+    return fitGlyphInCell(pts, String(val), fitCtx);
+  });
 }
 
 /* ---------------- geometry builder ---------------- */
@@ -224,40 +377,6 @@ function faceTangent(nrm) {
   return new THREE.Vector3().crossVectors(up, nrm).normalize();
 }
 
-function buildFaceGeometry(verts, faces, values, cols, pad = 0.055) {
-  const rows = Math.ceil(faces.length / cols);
-  const pos = [], uv = [];
-  const up = new THREE.Vector3(0, 1, 0);
-  faces.forEach((f, fi) => {
-    let idx = f.slice();
-    const a = new THREE.Vector3(...verts[idx[0]]);
-    const b = new THREE.Vector3(...verts[idx[1]]);
-    const c = new THREE.Vector3(...verts[idx[2]]);
-    const n = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a));
-    const mid = new THREE.Vector3().addVectors(a, b).add(c).multiplyScalar(1 / 3);
-    if (n.dot(mid) < 0) idx.reverse();
-    const pts = idx.map(i => new THREE.Vector3(...verts[i]));
-    const ctr = pts.reduce((s, v) => s.add(v), new THREE.Vector3()).multiplyScalar(1 / pts.length);
-    const nrm = n.clone().normalize();
-    const t1 = faceTangent(nrm);
-    const t2 = new THREE.Vector3().crossVectors(nrm, t1);
-    const P = pts.map(v => { const d = new THREE.Vector3().subVectors(v, ctr); return [d.dot(t1), d.dot(t2)]; });
-    const maxr = Math.max(1e-6, ...P.map(p => Math.hypot(p[0], p[1])));
-    const col = fi % cols, row = Math.floor(fi / cols);
-    const u0 = col / cols + pad / cols, u1 = (col + 1) / cols - pad / cols;
-    const v0 = 1 - (row + 1) / rows + pad / rows, v1 = 1 - row / rows - pad / rows;
-    const uvOf = p => [u0 + (p[0] / maxr * 0.5 + 0.5) * (u1 - u0), v0 + (p[1] / maxr * 0.5 + 0.5) * (v1 - v0)];
-    for (let k = 1; k < idx.length - 1; k++) {
-      const tri = [0, k, k + 1];
-      for (const t of tri) { pos.push(...verts[idx[t]]); const u = uvOf(P[t]); uv.push(u[0], u[1]); }
-    }
-  });
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.computeVertexNormals();
-  return g;
-}
 function faceNormals(verts, faces) {
   return faces.map(f => {
     let idx = f.slice();
@@ -274,7 +393,6 @@ function faceNormals(verts, faces) {
 // Reorder each face CCW around its outward normal (right-hand rule),
 // so Cannon's ConvexPolyhedron accepts the shape without winding warnings.
 function outwardFaces(verts, faces) {
-  const up = new THREE.Vector3(0, 1, 0);
   return faces.map(f => {
     let idx = f.slice();
     const a = new THREE.Vector3(...verts[idx[0]]);
@@ -286,7 +404,6 @@ function outwardFaces(verts, faces) {
     return idx;
   });
 }
-// stay untouched. Normals are explicit per-piece, so faces stay crisp.
 const CHAMFER = 0.06;                      // bevel width (die is ~1 unit)
 // edgeMode: 0 = none (sharp edges), 1 = chamfer (planar bevel strips), 2 = round (fillet arcs)
 function chamferGeometry(verts, faces, cols, mode = 1, pad = 0.055) {
@@ -309,7 +426,7 @@ function chamferGeometry(verts, faces, cols, mode = 1, pad = 0.055) {
     const v0 = 1 - (row + 1) / rows0 + pad / rows0, v1 = 1 - row / rows0 - pad / rows0;
     const uvOf = q => {
       const d = new V3().subVectors(q, ctr);
-      return [u0 + (d.dot(t1) / maxr * 0.5 + 0.5) * (v1 - v0) * 0 + (d.dot(t1) / maxr * 0.5 + 0.5) * (u1 - u0),
+      return [u0 + (d.dot(t1) / maxr * 0.5 + 0.5) * (u1 - u0),
               v0 + (d.dot(t2) / maxr * 0.5 + 0.5) * (v1 - v0)];
     };
     // make the ring CCW in the face frame (interior on the left)
@@ -343,7 +460,10 @@ function chamferGeometry(verts, faces, cols, mode = 1, pad = 0.055) {
     const inset3 = CH === 0
       ? f.map(vi => new V3(...verts[vi]))                    // none: exact shared corners, no cracks
       : inset2.map(q => new V3().add(ctr).addScaledVector(t1, q[0]).addScaledVector(t2, q[1]));
-    return { fi, verts: f, n, ctr, uvOf, inset3 };
+    // face polygon in frame coords normalized to the UV cell (for glyph fitting);
+    // "None" keeps the original corners, so the fit must use the full polygon there
+    const poly2 = (CH === 0 ? P2 : inset2).map(q => [q[0] / maxr, q[1] / maxr]);
+    return { fi, verts: f, n, ctr, uvOf, inset3, poly2, col: fi % cols, row: Math.floor(fi / cols) };
   });
 
   // ---- vertices: one id per (face, ring corner); faces own their rings ----
@@ -613,6 +733,7 @@ function chamferGeometry(verts, faces, cols, mode = 1, pad = 0.055) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(fu, 2));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(fn, 3));
+  g.userData.facePolys = faceData.map(fd => fd.poly2);   // flat face outline per cell, for glyph fitting
   return g;
 }
 
@@ -834,9 +955,9 @@ function buildType(sides, mul) {
     const normals = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
     return { geo, tex, values, faceNormalsArr:normals.map(n => new THREE.Vector3(...n)), size:0.55 * scale, rad:s * Math.sqrt(3), verts, faces };
   }
-  const fontScale = sides === 100 ? 0.72 : sides === 10 ? 0.85 : 1; // d100/d10 glyphs smaller to fit 2-3 digit values
-  const { tex } = makeAtlas(sides === 4 ? data.values.map(() => null) : data.values, atlasCols, fontScale);
   const geo = chamferGeometry(data.verts, data.faces, atlasCols, edgeMode);
+  const layouts = fitLayouts(geo.userData.facePolys, data.values);
+  const { tex } = makeAtlas(sides === 4 ? data.values.map(() => null) : data.values, atlasCols, layouts);
   const normals = faceNormals(data.verts, data.faces);
   const out = { geo, tex, values:data.values, faceNormalsArr:normals, verts:data.verts, faces:data.faces };
   // true circumradius (max |v|): physics spawn sizing — distinct from size, which
@@ -865,6 +986,7 @@ function buildType(sides, mul) {
     }
     out.decals = decals;
   }
+  out.layouts = layouts;   // per-face glyph fit (angle/size/center) for diagnostics
   return out;
 }
 
@@ -888,8 +1010,16 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0, 0.4, 0);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
-controls.minDistance = 5; controls.maxDistance = 30;
+controls.minDistance = 5; controls.maxDistance = 90; // 3x the old 30: 200% further zoom-out headroom
 controls.maxPolarAngle = 1.45;
+{
+  // mobile starts 150% of the desktop default camera distance
+  const t = controls.target, off = camera.position.clone().sub(t);
+  const defaultDist = off.length();
+  const isMobileView = matchMedia('(max-width:700px)').matches;
+  const wantDist = isMobileView ? defaultDist * 1.5 : defaultDist;
+  camera.position.copy(t).add(off.setLength(wantDist));
+}
 
 scene.add(new THREE.HemisphereLight(0x8899bb, 0x223028, 0.85));
 const dir = new THREE.DirectionalLight(0xfff2dd, 1.35);
@@ -985,7 +1115,6 @@ world.addContactMaterial(dieGroundCM); world.addContactMaterial(dieWallCM); worl
 // heavy dice fall noticeably harder, light dice float a little.
 function applyWeightTuning(w) {
   const bounce = Math.pow(w, -1.1);    // 0.25x → 4.9 (super bouncy), 5x → 0.17 (stone dead)
-  const drag   = Math.pow(w, -0.30);   // heavy dice carry momentum, light dice bleed speed (light end no longer reachable: slider starts at 1x)
   dieGroundCM.restitution = 0.2 * bounce;
   dieWallCM.restitution   = 0.5 * bounce;
   dieDieCM.restitution    = 0.45 * bounce;
@@ -993,7 +1122,7 @@ function applyWeightTuning(w) {
   // 5x → ~2.6× extra (falls noticeably faster). Capped lower than w^1.2 so heavy
   // dice don't hit so hard they visually clear the wall tops on the rebound.
   const gBoost = Math.pow(w, 0.7) - 1;  // 4x → ~1.9× extra
-  return { bounce, drag, gBoost };
+  return { bounce, gBoost };
 }
 
 const floorBody = new CANNON.Body({ mass:0, shape:new CANNON.Plane(), material:groundMat });
@@ -1018,10 +1147,21 @@ wallPlane(0, -1, 0, FRONT_Z - wallThk/2);
 
 /* ---------------- dice ---------------- */
 const typeCache = {};
+const TYPE_CACHE_MAX = 24;                    // sizes × edge styles × types would grow without bound
 function getType(sides, mul) {
   mul = mul || 1;
   const key = sides + '_' + edgeMode + '_' + mul.toFixed(2);   // rebuild geometry when edge style or size changes
-  if (!typeCache[key]) typeCache[key] = buildType(sides, mul);
+  if (!typeCache[key]) {
+    const keys = Object.keys(typeCache);
+    if (keys.length >= TYPE_CACHE_MAX) {
+      for (const k of keys) {                 // evict the oldest entry the table isn't using
+        const old = typeCache[k];
+        if (activeDice.some(d => d.info === old)) continue;
+        delete typeCache[k]; old.geo?.dispose?.(); old.tex?.dispose?.(); break;
+      }
+    }
+    typeCache[key] = buildType(sides, mul);
+  }
   return typeCache[key];
 }
 const activeDice = [];
@@ -1035,7 +1175,7 @@ function makeCannonShape(sides, info) {
     faces: outwardFaces(info.verts, info.faces)
   });
 }
-function makeDieMesh(sides, info, mul) {
+function makeDieMesh(info, mul) {
   mul = mul || 1;
   const mat = new THREE.MeshStandardMaterial({ map:info.tex, roughness:0.42, metalness:0.03 });
   const mesh = new THREE.Mesh(info.geo, mat);
@@ -1062,6 +1202,16 @@ function makeDieMesh(sides, info, mul) {
   }
   return mesh;
 }
+// A die's geometry and atlas texture are cached per type and SHARED by every die of
+// that type — only the per-die material and the d4's decal planes belong to this mesh.
+function disposeDieMesh(mesh) {
+  mesh.material?.dispose?.();                  // its map is the shared atlas, leave it alone
+  for (const ch of mesh.children) {
+    ch.geometry?.dispose?.();
+    ch.material?.map?.dispose?.();
+    ch.material?.dispose?.();
+  }
+}
 
 /* audio */
 let audioCtx = null;
@@ -1074,7 +1224,6 @@ function ensureAudio() {
 addEventListener('pointerdown', ensureAudio, { once:false });
 addEventListener('keydown', ensureAudio, { once:false });
 addEventListener('touchstart', ensureAudio, { once:false, passive:true });
-window.__audioState = () => audioCtx ? { state: audioCtx.state, time: audioCtx.currentTime } : null;
 let lastSound = 0;
 function clack(impact) {
   if (!audioCtx || impact < 1.2) return;
@@ -1095,9 +1244,9 @@ function clack(impact) {
 }
 
 /* ---------------- game state & UI ---------------- */
-let dieType = 6, count = 2, edgeMode = 2, weight = 1.0, gravityMul = 1.0, momentumMul = 1.0, sizeMul = 1.0, rolling = false, settleFrames = 0, rollStart = 0, simTime = 0, simSpeed = 1, currentGBoost = 0;
+let dieType = 6, count = 2, edgeMode = 2, weight = 1.0, gravityMul = 1.0, momentumMul = 1.0, sizeMul = 1.0, rolling = false, rollStart = 0, simTime = 0, simSpeed = 1, currentGBoost = 0;
 const EDGE_NAMES = ['None', 'Chamfer', 'Round'];
-window.__dbg = () => ({ weight, edgeMode, sizeMul, rolling, count: activeDice.map(d=>({x:d.body.position.x.toFixed(2),y:d.body.position.y.toFixed(2),z:d.body.position.z.toFixed(2)})), scene, camera, controls, renderer, world, meshes: activeDice.map(d=>d.mesh), dice: activeDice, floaters: floaters.length });
+window.__dbg = () => ({ weight, edgeMode, sizeMul, rolling, panelCollapsed, typeCache, count: activeDice.map(d=>({x:d.body.position.x.toFixed(2),y:d.body.position.y.toFixed(2),z:d.body.position.z.toFixed(2)})), scene, camera, controls, renderer, world, meshes: activeDice.map(d=>d.mesh), dice: activeDice, floaters: floaters.length });
 let history = [];
 try { history = JSON.parse(localStorage.getItem('diceHistory') || '[]'); } catch (e) { history = []; }
 
@@ -1119,6 +1268,95 @@ const $last = document.getElementById('last');
 const $hist = document.getElementById('history');
 const $totalPop = document.getElementById('totalPop');
 
+/* ------- panel collapse (click + swipe) ------- */
+const $panel = document.getElementById('panel');
+const $collapseBtn = document.getElementById('collapseBtn');
+const $panelTab = document.getElementById('panelTab');
+let panelCollapsed = false;
+function setPanelCollapsed(c) {
+  panelCollapsed = c;
+  if (isMobileLayout()) {
+    if (c) $panel.style.height = '36px'; // grab strip only; height stays free otherwise
+  } else {
+    $panel.classList.toggle('collapsed', c);
+    $panel.style.height = '';
+  }
+  document.body.classList.toggle('panel-hidden', c);
+  $collapseBtn.textContent = c ? '\u203A' : '\u2039';
+  $collapseBtn.setAttribute('aria-expanded', String(!c));
+  $collapseBtn.setAttribute('aria-label', c ? 'Show Dice Table panel' : 'Collapse Dice Table panel');
+  try { localStorage.setItem('panelCollapsed', c ? '1' : '0'); } catch {}
+}
+$collapseBtn.addEventListener('click', () => setPanelCollapsed(!panelCollapsed));
+$panelTab.addEventListener('click', () => setPanelCollapsed(false));
+document.getElementById('tabRoll').addEventListener('click', () => { if (!rolling) { ensureAudio(); roll(); } });
+// swipe: left (or down on mobile) on the panel collapses; any flick on the tab restores.
+// pan-y lets history keep scrolling vertically while horizontal drags reach us as pointermove.
+$panel.style.touchAction = 'pan-y';
+let panelSwipe = null;
+const isMobileLayout = () => matchMedia('(max-width:700px)').matches;
+$panel.addEventListener('pointerdown', e => {
+  if (e.target.closest('input, button, #history, #panelGrab')) return;
+  if (isMobileLayout()) return; // mobile: panel scrolls; the grabber handles raise/lower
+  panelSwipe = { x: e.clientX, y: e.clientY, id: e.pointerId };
+});
+$panel.addEventListener('pointermove', e => {
+  if (!panelSwipe || e.pointerId !== panelSwipe.id) return;
+  const dx = e.clientX - panelSwipe.x, dy = e.clientY - panelSwipe.y;
+  if (!(Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.4)) return;
+  panelSwipe = null;
+  setPanelCollapsed(dx < 0);
+});
+for (const t of ['pointerup', 'pointercancel']) $panel.addEventListener(t, () => panelSwipe = null);
+
+/* grabber: finger-following raise/lower on mobile — the panel's height tracks the finger
+   continuously (top edge reaches the screen top), and stays wherever the user releases */
+const $panelGrab = document.getElementById('panelGrab');
+let grabDrag = null;
+$panelGrab.addEventListener('pointerdown', e => {
+  grabDrag = { id: e.pointerId, y0: e.clientY, h0: $panel.getBoundingClientRect().height };
+  $panel.style.transition = 'none';
+  try { $panelGrab.setPointerCapture(e.pointerId); } catch {}
+});
+$panelGrab.addEventListener('pointermove', e => {
+  if (!grabDrag || e.pointerId !== grabDrag.id) return;
+  const h = Math.max(36, Math.min(grabDrag.h0 + (grabDrag.y0 - e.clientY), innerHeight - 16));
+  $panel.style.height = h + 'px';
+});
+function grabRelease(e) {
+  if (!grabDrag || e.pointerId !== grabDrag.id) return;
+  grabDrag = null;
+  $panel.style.transition = '';
+  const h = $panel.getBoundingClientRect().height;
+  if (h < 90) setPanelCollapsed(true); // basically minimized -> snap fully down
+  else setPanelCollapsed(false); // keep the released height (mobile branch leaves it alone)
+}
+for (const t of ['pointerup', 'pointercancel']) $panelGrab.addEventListener(t, grabRelease);
+
+/* history: relocates into a top-right overlay on mobile, back into the panel on desktop */
+const $histSec = document.getElementById('histSec');
+const $histOverlay = document.getElementById('histOverlay');
+const $histCard = document.getElementById('histCard');
+const histHome = $histSec.parentElement, histBefore = $histSec.nextSibling;
+function placeHistory(mobile) {
+  if (mobile) $histCard.appendChild($histSec);
+  else histHome.insertBefore($histSec, histBefore);
+}
+const mqMobile = matchMedia('(max-width:700px)');
+mqMobile.addEventListener('change', ev => { placeHistory(ev.matches); if (!ev.matches) $panel.style.height = ''; });
+placeHistory(mqMobile.matches);
+document.getElementById('histBtn').addEventListener('click', () => $histOverlay.classList.toggle('open'));
+document.getElementById('histClose').addEventListener('click', () => $histOverlay.classList.remove('open'));
+$histOverlay.addEventListener('click', e => { if (e.target === $histOverlay) $histOverlay.classList.remove('open'); });
+let tabSwipe = null;
+$panelTab.addEventListener('pointerdown', e => tabSwipe = { x: e.clientX, y: e.clientY, id: e.pointerId });
+$panelTab.addEventListener('pointermove', e => {
+  if (!tabSwipe || e.pointerId !== tabSwipe.id) return;
+  if (Math.hypot(e.clientX - tabSwipe.x, e.clientY - tabSwipe.y) > 40) { tabSwipe = null; setPanelCollapsed(false); }
+});
+for (const t of ['pointerup', 'pointercancel']) $panelTab.addEventListener(t, () => tabSwipe = null);
+try { if (localStorage.getItem('panelCollapsed') === '1') setPanelCollapsed(true); } catch {}
+
 for (const s of [4, 6, 8, 10, 12, 20, 100]) {
   const b = document.createElement('button');
   b.textContent = 'd' + s;
@@ -1129,10 +1367,10 @@ for (const s of [4, 6, 8, 10, 12, 20, 100]) {
 }
 document.getElementById('minus').onclick = () => { count = Math.max(1, count - 1); syncUI(); };
 document.getElementById('plus').onclick = () => { count = Math.min(10, count + 1); syncUI(); };
-document.getElementById('weight').oninput = (e) => { weight = e.target.value / 100; syncUI(); saveHistory(); };
-document.getElementById('gravity').oninput = (e) => { gravityMul = e.target.value / 100; world.gravity.set(0, -24 * gravityMul, 0); syncUI(); };
-document.getElementById('momentum').oninput = (e) => { momentumMul = e.target.value / 100; syncUI(); };
-document.getElementById('size').oninput = (e) => { sizeMul = e.target.value / 100; syncUI(); };
+document.getElementById('weight').oninput = (e) => { weight = e.target.value / 100; syncUI(); saveSettings(); };
+document.getElementById('gravity').oninput = (e) => { gravityMul = e.target.value / 100; world.gravity.set(0, -24 * gravityMul, 0); syncUI(); saveSettings(); };
+document.getElementById('momentum').oninput = (e) => { momentumMul = e.target.value / 100; syncUI(); saveSettings(); };
+document.getElementById('size').oninput = (e) => { sizeMul = e.target.value / 100; syncUI(); saveSettings(); };
 document.getElementById('edges').oninput = (e) => {
   edgeMode = +e.target.value;
   syncUI();
@@ -1140,11 +1378,13 @@ document.getElementById('edges').oninput = (e) => {
   for (const d of activeDice) {
     const info = getType(d.sides, d.sizeMul);
     d.info = info;
-    d.mesh.geometry.dispose();
-    d.mesh.geometry = info.geo;
+    d.mesh.geometry = info.geo;                // shared per-type geometry — don't dispose it
+    d.mesh.material.map = info.tex;            // the atlas carries the glyph fit, which differs by edge style
+    d.mesh.material.needsUpdate = true;
   }
+  saveSettings();
 };
-// clamp weight (older saved sessions may have sub-1x values; slider now starts at 1x)
+loadSettings();                             // slider positions survive a reload
 weight = Math.max(1, weight);
 world.gravity.set(0, -24 * gravityMul, 0);
 document.getElementById('clear').onclick = () => { history = []; saveHistory(); renderHistory(); };
@@ -1171,6 +1411,21 @@ function syncUI() {
 }
 function saveHistory() {
   try { localStorage.setItem('diceHistory', JSON.stringify(history.slice(0, 100))); } catch (e) {}
+}
+// slider settings (weight, gravity, momentum, size are multipliers; edges is a 0-2 mode)
+function saveSettings() {
+  try { localStorage.setItem('diceSettings', JSON.stringify({ weight, gravityMul, momentumMul, sizeMul, edgeMode })); } catch (e) {}
+}
+function loadSettings() {
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem('diceSettings') || 'null'); } catch (e) {}
+  if (!s) return;
+  const num = (v, lo, hi, def) => (typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def);
+  weight = num(s.weight, 1, 5, weight);
+  gravityMul = num(s.gravityMul, 1, 5, gravityMul);
+  momentumMul = num(s.momentumMul, 1, 10, momentumMul);
+  sizeMul = num(s.sizeMul, 1, 4, sizeMul);
+  if (s.edgeMode === 0 || s.edgeMode === 1 || s.edgeMode === 2) edgeMode = s.edgeMode;
 }
 function renderHistory() {
   $hist.innerHTML = '';
@@ -1203,18 +1458,17 @@ function roll() {
   if (rolling) return;
   ensureAudio();
   rolling = true;
-  settleFrames = 0;
   rollStart = simTime;
   syncUI();
   $last.textContent = '';
   // clear old dice & floaters
   for (const d of activeDice) {
     scene.remove(d.mesh);
-    d.mesh.traverse?.(o => { o.geometry?.dispose?.(); o.material?.dispose?.(); if (o.material?.map) o.material.map.dispose(); });
+    disposeDieMesh(d.mesh);
     world.removeBody(d.body);
   }
   activeDice.length = 0;
-  for (const f of floaters) scene.remove(f.sprite);
+  for (const f of floaters) removeFloater(f);
   floaters.length = 0;
 
   const info = getType(dieType, sizeMul);
@@ -1222,7 +1476,7 @@ function roll() {
   const tuning = applyWeightTuning(weight);
   currentGBoost = tuning.gBoost;
   for (let i = 0; i < n; i++) {
-    const mesh = makeDieMesh(dieType, info, sizeMul);
+    const mesh = makeDieMesh(info, sizeMul);
     const body = new CANNON.Body({
       mass:0.3 * weight,
       shape:makeCannonShape(dieType, info),
@@ -1280,18 +1534,21 @@ function roll() {
 // is not cleanly up (cocked die) unless bestOnly — then the closest face wins.
 // value is decided by physics for every die type: which face points up when it
 // settles is the roll
-function readDie(d, bestOnly) {
-  const info = d.info;
-  const q = d.body.quaternion;
-  const up = new CANNON.Vec3(0, 1, 0);
-  let best = -Infinity, bestIdx = 0;
-  info.faceNormalsArr.forEach((nrm, i) => {
-    const wn = q.vmult(new CANNON.Vec3(nrm.x, nrm.y, nrm.z));
-    const dot = info.downFacing ? -wn.dot(up) : wn.dot(up);
-    if (dot > best) { best = dot; bestIdx = i; }
+// the face pointing most nearly up (downFacing dice read their underside): { idx, dot }
+function faceUp(d) {
+  const q = d.body.quaternion, up = new CANNON.Vec3(0, 1, 0), v = new CANNON.Vec3();
+  let best = -Infinity, idx = 0;
+  d.info.faceNormalsArr.forEach((nrm, i) => {
+    q.vmult(nrm, v);
+    const dot = d.info.downFacing ? -v.dot(up) : v.dot(up);
+    if (dot > best) { best = dot; idx = i; }
   });
-  if (!bestOnly && best < 0.95) return null; // leaning on an edge/vertex
-  return info.values[bestIdx];
+  return { idx, dot: best };
+}
+function readDie(d, bestOnly) {
+  const { idx, dot } = faceUp(d);
+  if (!bestOnly && dot < 0.95) return null; // leaning on an edge/vertex
+  return d.info.values[idx];
 }
 // tiny hop: lets a cocked die re-tumble into a readable face
 function nudgeDie(d) {
@@ -1313,16 +1570,7 @@ function toppleNudge(d) {
   d.restFrames = 0;
 }
 // best face-up dot for a die (1 = perfectly flat on a face)
-function flatDot(d) {
-  const q = d.body.quaternion, up = new CANNON.Vec3(0, 1, 0);
-  let best = -Infinity;
-  d.info.faceNormalsArr.forEach(nrm => {
-    const wn = q.vmult(new CANNON.Vec3(nrm.x, nrm.y, nrm.z));
-    const dot = d.info.downFacing ? -wn.dot(up) : wn.dot(up);
-    if (dot > best) best = dot;
-  });
-  return best;
-}
+function flatDot(d) { return faceUp(d).dot; }
 // lowest hull vertex y and horizontal footprint for orientation q
 function hullShape(info, q) {
   const Q = new THREE.Quaternion(q.x, q.y, q.z, q.w);
@@ -1339,13 +1587,8 @@ function hullShape(info, q) {
 // smooth, near-invisible settle: rotate the die flat around its closest face
 // (a die resting on an edge/vertex is impossible for a convex die — never freeze one)
 function snapFlat(d) {
-  const q = d.body.quaternion, up = new CANNON.Vec3(0, 1, 0);
-  let best = -Infinity, bi = 0;
-  d.info.faceNormalsArr.forEach((nrm, i) => {
-    const wn = q.vmult(new CANNON.Vec3(nrm.x, nrm.y, nrm.z));
-    const dot = d.info.downFacing ? -wn.dot(up) : wn.dot(up);
-    if (dot > best) { best = dot; bi = i; }
-  });
+  const q = d.body.quaternion;
+  const bi = faceUp(d).idx;
   const wn = q.vmult(new CANNON.Vec3(d.info.faceNormalsArr[bi].x, d.info.faceNormalsArr[bi].y, d.info.faceNormalsArr[bi].z));
   const nW = new THREE.Vector3(wn.x, wn.y, wn.z).normalize();
   const tW = new THREE.Vector3(0, d.info.downFacing ? -1 : 1, 0);
@@ -1402,6 +1645,11 @@ function spawnFloater(pos, value, size) {
   scene.add(sprite);
   floaters.push({ sprite });
 }
+function removeFloater(f) {
+  scene.remove(f.sprite);
+  f.sprite.material.map?.dispose?.();          // canvas texture per floater
+  f.sprite.material.dispose();
+}
 function finishRoll() {
   rolling = false;
   // pin every die: value is read and recorded, so nothing may creep afterwards
@@ -1427,40 +1675,33 @@ function finishRoll() {
   renderHistory();
   syncUI();
 }
-window.getHistory = () => history;
-window.getGeomCheck = () => activeDice.map(d => {
-  const q = d.body.quaternion, up = new CANNON.Vec3(0,1,0);
-  let best = -Infinity, bi = 0;
-  d.info.faceNormalsArr.forEach((nrm, i) => {
-    const wn = q.vmult(new CANNON.Vec3(nrm.x, nrm.y, nrm.z));
-    const dot = d.info.downFacing ? -wn.dot(up) : wn.dot(up);
-    if (dot > best) { best = dot; bi = i; }
-  });
-  return { read: d.value, geom: d.info.values[bi], dot: +best.toFixed(3) };
-});
-window.isRolling = () => rolling;
-window.getActiveDice = () => activeDice;
-// exact convex-hull penetration check (test hook): deepest vertex-in-hull dip
-window.checkPenetration = () => {
-  let worst = 0;
-  const list = activeDice.filter(d => d.info.verts && d.info.faces);
-  for (let i = 0; i < list.length; i++) for (let j = i+1; j < list.length; j++) {
-    if (list[i].body.position.distanceTo(list[j].body.position) > 2.5) continue;
-    worst = Math.max(worst, satOverlap(list[i], list[j]).depth);
-  }
-  return +worst.toFixed(3);
-};
-window.satOverlap = satOverlap;
-window.setSimSpeed = s => { simSpeed = s; };
-window.runSeparate = () => separateDice();
-window.stepOnce = () => physStep();
-window.getCam = () => ({ cam: camera, controls });
-window.getTHREE = () => THREE;
-window.world = () => world;
-window.CANNON = CANNON;
-window.dieMat = () => dieMat;
-window.snapFlat = snapFlat;
-window.flatDot = flatDot;
+// Console-only test hooks: the harness loads the page with ?debug and reads
+// window.__test. The live page itself carries just __dbg (used by hand in the console).
+if (location.search.includes('debug')) {
+  window.__test = {
+    getHistory: () => history,
+    getGeomCheck: () => activeDice.map(d => { const f = faceUp(d); return { read: d.value, geom: d.info.values[f.idx], dot: +f.dot.toFixed(3) }; }),
+    isRolling: () => rolling,
+    getActiveDice: () => activeDice,
+    audioState: () => audioCtx ? { state: audioCtx.state, time: audioCtx.currentTime } : null,
+    // exact convex-hull penetration check: deepest vertex-in-hull dip
+    checkPenetration: () => {
+      let worst = 0;
+      const list = activeDice.filter(d => d.info.verts && d.info.faces);
+      for (let i = 0; i < list.length; i++) for (let j = i+1; j < list.length; j++) {
+        if (list[i].body.position.distanceTo(list[j].body.position) > 2.5) continue;
+        worst = Math.max(worst, satOverlap(list[i], list[j]).depth);
+      }
+      return +worst.toFixed(3);
+    },
+    satOverlap,
+    setSimSpeed: s => { simSpeed = s; },
+    runSeparate: () => separateDice(),
+    stepOnce: () => physStep(),
+    getCam: () => ({ cam: camera, controls }),
+    THREE, world, CANNON, dieMat, snapFlat, flatDot,
+  };
+}
 
 /* ---------------- loop ---------------- */
 const clock = new THREE.Clock();
@@ -1473,8 +1714,17 @@ function satOverlap(a, b) {
     const q = new Q(d.body.quaternion.x, d.body.quaternion.y, d.body.quaternion.z, d.body.quaternion.w);
     const rot = new M4().makeRotationFromQuaternion(q);
     const p = new V3(d.body.position.x, d.body.position.y, d.body.position.z);
+    const edges = [];
+    {
+      const seen = new Set();
+      for (const f of d.info.faces) for (let i = 0; i < f.length; i++) {
+        const a = f[i], b = f[(i + 1) % f.length], k = a < b ? a + '_' + b : b + '_' + a;
+        if (!seen.has(k)) { seen.add(k); edges.push([a, b]); }
+      }
+    }
     return {
       verts: d.info.verts.map(v => new V3(...v).applyMatrix4(rot).add(p)),
+      edges,
       planes: d.info.faces.map(f => {
         const A = new V3(...d.info.verts[f[0]]).applyMatrix4(rot).add(p);
         const B = new V3(...d.info.verts[f[1]]).applyMatrix4(rot).add(p);
@@ -1487,16 +1737,9 @@ function satOverlap(a, b) {
   };
   const wa = worldify(a), wb = worldify(b);
   const axes = [...wa.planes, ...wb.planes];
-  // edge-edge axes
-  const edges = h => {
-    const out = [];
-    for (let i = 0; i < h.verts.length; i++) for (let j = i+1; j < h.verts.length; j++) {
-      const e = new V3().subVectors(h.verts[j], h.verts[i]);
-      if (e.lengthSq() > 1e-8) out.push(e);
-    }
-    return out;
-  };
-  const ea = edges(wa), eb = edges(wb);
+  // edge-edge axes (hull edges only — vertex pairs are O(V²) and mostly interior diagonals)
+  const edgeVecs = h => h.edges.map(([i, j]) => new V3().subVectors(h.verts[j], h.verts[i]));
+  const ea = edgeVecs(wa), eb = edgeVecs(wb);
   for (const e1 of ea) for (const e2 of eb) {
     const ax = new V3().crossVectors(e1, e2);
     if (ax.lengthSq() > 1e-8) axes.push(ax.normalize());
@@ -1548,20 +1791,22 @@ function separateDice() {
   return !anyMove;
 }
 
+// weight-based gravity boost: heavy dice fall HARD, light dice float. Applied on
+// 'preStep' (cannon fires it in every internal substep, just before integration and
+// before it clears forces) so it can't be dropped, doubled, or land a step late.
+world.addEventListener('preStep', () => {
+  if (currentGBoost === 0) return;
+  const g = world.gravity;
+  for (const d of activeDice) {
+    const m = d.body.mass;
+    d.body.force.x += g.x * m * currentGBoost;
+    d.body.force.y += g.y * m * currentGBoost;
+    d.body.force.z += g.z * m * currentGBoost;
+  }
+});
 function physStep() {
   world.step(1 / 60, 1 / 60, 4);
   simTime += 1 / 60;
-  // weight-based gravity boost: heavy dice fall HARD, light dice float
-  const gBoost = currentGBoost;
-  if (gBoost !== 0) {
-    const g = world.gravity;
-    for (const d of activeDice) {
-      const m = d.body.mass;
-      d.body.force.x += g.x * m * gBoost;
-      d.body.force.y += g.y * m * gBoost;
-      d.body.force.z += g.z * m * gBoost;
-    }
-  }
   for (const d of activeDice) {
     // safety net: reclaim any die that tunneled out of the tray
     const p = d.body.position;
@@ -1579,7 +1824,7 @@ function physStep() {
       const age = simTime - rollStart;
       // settled: quiet for 6 frames, fully asleep, slow enough late in the roll, or out of time
       const settled = d.restFrames >= 6 || d.body.sleepState === 2 ||
-                      (age > 4000 && d.restFrames >= 2) || age > 5500;
+                      (age > 4 && d.restFrames >= 2) || age > 5.5;
       if (settled) {
         const dot = flatDot(d);
         if (dot >= 0.995) {                       // flat on a face — read and pin
@@ -1591,7 +1836,7 @@ function physStep() {
           }
         }
         if (!d.done) {
-          if (d.nudges < 3 && age < 4200) {
+          if (d.nudges < 3 && age < 4.2) {
             d.nudges++;
             if (dot < 0.95) nudgeDie(d);          // badly cocked — hop it free
             else toppleNudge(d);                  // balanced on an edge — soft tap, it falls flat
@@ -1606,7 +1851,7 @@ function physStep() {
       d.mesh.quaternion.copy(d.body.quaternion);
     }
   }
-  if (rolling && (simTime - rollStart > 7000 || activeDice.every(d => d.done))) {
+  if (rolling && (simTime - rollStart > 7 || activeDice.every(d => d.done))) {
     separateDice();
     activeDice.forEach(d => {
       if (d.value == null) {
@@ -1627,7 +1872,7 @@ function animate() {
   for (let i = floaters.length - 1; i >= 0; i--) {
     const f = floaters[i];
     const age = (now - f.sprite.userData.born) / 1000;
-    if (age > 4.5) { scene.remove(f.sprite); floaters.splice(i, 1); continue; }
+    if (age > 4.5) { removeFloater(f); floaters.splice(i, 1); continue; }
     f.sprite.material.opacity = Math.min(1, (4.5 - age) / 1);
     f.sprite.position.y += dt * 0.4;
   }
@@ -1645,6 +1890,11 @@ function animate() {
     if (s >= 1) d.snap = null;
   }
   controls.update();
+  // fog rides with the zoom: a fixed band in front of the camera, so zooming out
+  // (maxDistance is 90) never fades the whole table into the background
+  const camDist = camera.position.distanceTo(controls.target);
+  scene.fog.near = camDist + 11.5;
+  scene.fog.far  = camDist + 41.5;
   renderer.render(scene, camera);
 }
 animate();
