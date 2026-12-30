@@ -1345,7 +1345,7 @@ function playHit(style, impact, t) {
       break;
     }
     case 6: { // Custom: user-uploaded sound; falls back to Classic if none
-      if (playSample(6, vol * 0.9, t, false)) break;
+      if (playSample(6, vol * 0.9, t)) break;
       toneHit(t, 'triangle', 140 + Math.random() * 160, 70, vol, 0.09);
       break;
     }
@@ -1406,15 +1406,23 @@ function getSampleBuf(style) {
   }
   return null;
 }
+const MAX_HIT_SECONDS = 1;  // any sample is clipped at 1s per bounce
+function hitPitch() {
+  // fresh pitch for every bounce: ~±1.5 semitones either side
+  return 0.85 + Math.random() * 0.35;
+}
 function playSample(style, vol, t, vary = true) {
   const buf = getSampleBuf(style);
   if (!buf) return false;
   const src = audioCtx.createBufferSource(), g = audioCtx.createGain();
   src.buffer = buf;
-  src.playbackRate.value = !vary ? 1 : style === 4 ? 0.95 + Math.random() * 0.15 : 0.96 + Math.random() * 0.1;
+  const rate = vary ? hitPitch() : 1;
+  src.playbackRate.value = rate;
   g.gain.setValueAtTime(vol * 1.35, t);
   src.connect(g).connect(audioCtx.destination);
-  src.start(t);
+  // clip: never play more than 1 second of source audio
+  const srcDur = Math.min(buf.duration, MAX_HIT_SECONDS * rate);
+  src.start(t, 0, srcDur);
   return true;
 }
 function clack(impact) {
@@ -2126,6 +2134,15 @@ if (location.search.includes('debug')) {
     isRolling: () => rolling,
     getActiveDice: () => activeDice,
     audioState: () => audioCtx ? { state: audioCtx.state, time: audioCtx.currentTime } : null,
+    hitTest: (n = 8) => {  // instrument bounce playback: rate + clip length
+      const orig = AudioBufferSourceNode.prototype.start, log = [];
+      AudioBufferSourceNode.prototype.start = function (when, off, dur) { log.push({ rate: +this.playbackRate.value.toFixed(3), dur: dur === undefined ? null : +dur.toFixed(3) }); return orig.apply(this, arguments); };
+      const sr = audioCtx.sampleRate;
+      let long = sampleBufs[6]; if (!long || long.duration < 2) { long = audioCtx.createBuffer(1, sr * 3, sr); sampleBufs[6] = long; }
+      for (let i = 0; i < n; i++) playHit(6, 6, audioCtx.currentTime);
+      AudioBufferSourceNode.prototype.start = orig;
+      return log;
+    },
     samples: () => ({ data: Object.keys(sampleData), bufs: Object.fromEntries(Object.entries(sampleBufs).map(([k,v]) => [k, v.duration])) }),
     // exact convex-hull penetration check: deepest vertex-in-hull dip
     checkPenetration: () => {
