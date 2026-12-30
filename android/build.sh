@@ -15,6 +15,8 @@ A="$P/app/src/main"
 
 # Sync the web app into assets (prod index.html + vendor)
 cp "$P/../index.html" "$A/assets/index.html"
+mkdir -p "$A/assets/vendor/sounds"
+cp "$P/../vendor/sounds/"*.mp3 "$A/assets/vendor/sounds/"
 cp "$P/../vendor/three.module.js" "$P/../vendor/cannon-es.js" "$P/../vendor/OrbitControls.js" "$A/assets/vendor/"
 
 cd "$P"

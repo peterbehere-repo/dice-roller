@@ -8,6 +8,8 @@ W="$P/DiceTable/www"
 
 mkdir -p "$W/vendor"
 cp "$P/../index.html" "$W/index.html"
+mkdir -p "$W/vendor/sounds"
+cp "$P/../vendor/sounds/"*.mp3 "$W/vendor/sounds/"
 cp "$P/../vendor/three.module.js" "$P/../vendor/cannon-es.js" "$P/../vendor/OrbitControls.js" "$W/vendor/"
 
 # Bump the build number (CFBundleVersion) so installs update over old builds

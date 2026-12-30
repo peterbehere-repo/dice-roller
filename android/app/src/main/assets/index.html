@@ -1311,14 +1311,16 @@ function playHit(style, impact, t) {
       noiseHit(t, vol * 0.6, 0.06, 320, 0.6);
       toneHit(t, 'sine', 110, 60, vol * 0.35, 0.06);
       break;
-    case 5: { // Dog: short two-part bark ("ruff") — pitch drop + breathy noise
+    case 5: { // Dog: recorded bark sample; synth fallback until it loads
+      if (playSample(5, vol, t)) break;
       const f0 = 300 + Math.random() * 80;
       toneHit(t, 'sawtooth', f0, f0 * 0.45, vol * 0.55, 0.13);
       noiseHit(t, vol * 0.5, 0.09, 1400, 1.2);
       toneHit(t + 0.10, 'sawtooth', f0 * 1.1, f0 * 0.5, vol * 0.35, 0.10);
       break;
     }
-    case 6: { // Cat: rising-then-falling "meow" glide with a soft vibrato
+    case 6: { // Cat: recorded meow sample; synth fallback until it loads
+      if (playSample(6, vol, t)) break;
       const base = 620 + Math.random() * 120;
       const o = audioCtx.createOscillator(), g = audioCtx.createGain();
       const lfo = audioCtx.createOscillator(), lg = audioCtx.createGain();
@@ -1341,6 +1343,32 @@ function playHit(style, impact, t) {
     default: // Classic: original triangle clack
       toneHit(t, 'triangle', 140 + Math.random() * 160, 70, vol, 0.09);
   }
+}
+/* real recorded samples for Dog (5) and Cat (6); synthesized fallback until loaded.
+   Credits: bark.mp3 = "Barking.ogg" by Piecesofuk (Wikimedia Commons, CC BY-SA 4.0);
+   meow.mp3 = "Meow.ogg" by Dcrosby (Wikimedia Commons, CC BY-SA 3.0). */
+const SAMPLE_FILES = { 5: './vendor/sounds/bark.mp3', 6: './vendor/sounds/meow.mp3' };
+const sampleData = {}, sampleBufs = {};
+for (const k in SAMPLE_FILES) {
+  fetch(SAMPLE_FILES[k]).then(r => r.ok ? r.arrayBuffer() : null).then(ab => { if (ab) sampleData[k] = ab; }).catch(() => {});
+}
+function getSampleBuf(style) {
+  if (sampleBufs[style]) return sampleBufs[style];
+  if (audioCtx && sampleData[style]) {
+    try { audioCtx.decodeAudioData(sampleData[style].slice(0), b => { sampleBufs[style] = b; }, () => {}); } catch (e) {}
+  }
+  return null;
+}
+function playSample(style, vol, t) {
+  const buf = getSampleBuf(style);
+  if (!buf) return false;
+  const src = audioCtx.createBufferSource(), g = audioCtx.createGain();
+  src.buffer = buf;
+  src.playbackRate.value = style === 5 ? 0.95 + Math.random() * 0.15 : 0.96 + Math.random() * 0.1;
+  g.gain.setValueAtTime(vol * 1.35, t);
+  src.connect(g).connect(audioCtx.destination);
+  src.start(t);
+  return true;
 }
 function clack(impact) {
   if (!audioCtx || impact < 1.2) return;
@@ -2025,6 +2053,7 @@ if (location.search.includes('debug')) {
     isRolling: () => rolling,
     getActiveDice: () => activeDice,
     audioState: () => audioCtx ? { state: audioCtx.state, time: audioCtx.currentTime } : null,
+    samples: () => ({ data: Object.keys(sampleData), bufs: Object.fromEntries(Object.entries(sampleBufs).map(([k,v]) => [k, v.duration])) }),
     // exact convex-hull penetration check: deepest vertex-in-hull dip
     checkPenetration: () => {
       let worst = 0;
