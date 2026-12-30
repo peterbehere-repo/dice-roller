@@ -3,3 +3,5 @@ screenshots/
 tools/scratch/
 *.jsonl
 *.log
+android/build/
+android/debug.keystore
