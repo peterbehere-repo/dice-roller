@@ -3,7 +3,7 @@
 The version number is fixed at **1.2.28** for app and APK builds. Changes are logged here instead; each APK build increments Android `versionCode` so it installs as an update over the previous one (versionCode 6 = current).
 
 ## Unreleased (version string 1.2.28, versionCode 9)
-- 6 built-in table-hit sounds (Classic, Wood, Glass, Metal, Dog bark, Cat meow; Felt removed) plus a Custom option: upload any audio file, stored on-device and remembered with configs; Dog and Cat use real recorded samples (bundled, CC BY-SA — see CREDITS.md) with synth fallback with a preview on tap; saved in named configurations and remember-last. (versionCode 13)
+- 6 built-in table-hit sounds (Classic, Wood, Glass, Metal, Dog bark, Cat meow; Felt removed) plus a Custom option (fix: Dog/Cat sample indices after Felt removal — Dog plays the bark, Cat the meow): upload any audio file, stored on-device and remembered with configs; Dog and Cat use real recorded samples (bundled, CC BY-SA — see CREDITS.md) with synth fallback with a preview on tap; saved in named configurations and remember-last. (versionCode 14)
 - iOS port (Xcode project in `ios/`, same web app in a WKWebView shell, offline via `dicetable://app/`). Needs a Mac to compile/sign — no .ipa built here.
 - Custom dice selection: a Custom button beside Count toggles mixed sets — each tap on a die type adds one of it (up to 10; d100 only alone), a count badge shows on each chosen die, and removable tags (e.g. 3× d6) list the selection. Rolls and history labels show the mix (e.g. 3d6 + 1d20). Saved with configurations and remember-last.
 - App starts with the bottom menu sheet lowered to a 64px strip, showing only the title and version number; drag the handle up to open the controls.

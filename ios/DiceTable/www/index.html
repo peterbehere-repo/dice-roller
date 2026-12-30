@@ -1316,7 +1316,7 @@ function playHit(style, impact, t) {
       noiseHit(t, vol * 0.15, 0.03, 3000, 2);
       break;
     case 4: { // Dog: recorded bark sample; synth fallback until it loads
-      if (playSample(5, vol, t)) break;
+      if (playSample(4, vol, t)) break;
       const f0 = 300 + Math.random() * 80;
       toneHit(t, 'sawtooth', f0, f0 * 0.45, vol * 0.55, 0.13);
       noiseHit(t, vol * 0.5, 0.09, 1400, 1.2);
@@ -1324,7 +1324,7 @@ function playHit(style, impact, t) {
       break;
     }
     case 5: { // Cat: recorded meow sample; synth fallback until it loads
-      if (playSample(6, vol, t)) break;
+      if (playSample(5, vol, t)) break;
       const base = 620 + Math.random() * 120;
       const o = audioCtx.createOscillator(), g = audioCtx.createGain();
       const lfo = audioCtx.createOscillator(), lg = audioCtx.createGain();
