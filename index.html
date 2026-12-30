@@ -1265,6 +1265,7 @@ let dieType = 6, count = 2, edgeMode = 2, weight = 1.0, gravityMul = 1.0, moment
 const EDGE_NAMES = ['None', 'Chamfer', 'Round'];
 window.__dbg = () => ({ weight, edgeMode, sizeMul, rolling, panelCollapsed, typeCache, count: activeDice.map(d=>({x:d.body.position.x.toFixed(2),y:d.body.position.y.toFixed(2),z:d.body.position.z.toFixed(2)})), scene, camera, controls, renderer, world, meshes: activeDice.map(d=>d.mesh), dice: activeDice, floaters: floaters.length });
 let history = [];
+let activeConfig = null;
 try { history = JSON.parse(localStorage.getItem('diceHistory') || '[]'); } catch (e) { history = []; }
 
 const $types = document.getElementById('types');
@@ -1431,8 +1432,30 @@ function saveHistory() {
   try { localStorage.setItem('diceHistory', JSON.stringify(history.slice(0, 100))); } catch (e) {}
 }
 // slider settings (weight, gravity, momentum, size are multipliers; edges is a 0-2 mode)
+function getCameraState() {
+  const r = (v) => Math.round(v * 1000) / 1000;
+  return {
+    pos: [r(camera.position.x), r(camera.position.y), r(camera.position.z)],
+    target: [r(controls.target.x), r(controls.target.y), r(controls.target.z)]
+  };
+}
+function setCameraState(cam) {
+  if (!cam || !Array.isArray(cam.pos) || cam.pos.length !== 3 || !Array.isArray(cam.target) || cam.target.length !== 3) return;
+  const ok = (a) => a.every((v) => typeof v === 'number' && isFinite(v));
+  if (!ok(cam.pos) || !ok(cam.target)) return;
+  camera.position.set(cam.pos[0], cam.pos[1], cam.pos[2]);
+  controls.target.set(cam.target[0], cam.target[1], cam.target[2]);
+  controls.update();
+}
 function saveSettings() {
-  try { localStorage.setItem('diceSettings', JSON.stringify({ dieType, count, weight, gravityMul, momentumMul, sizeMul, edgeMode })); } catch (e) {}
+  // any change (including camera orbit/zoom) is auto-saved; if a named config is
+  // active, that config is updated too so edits never need a Save tap.
+  const cfg = currentConfig();
+  try { localStorage.setItem('diceSettings', JSON.stringify(Object.assign({ activeConfig }, cfg))); } catch (e) {}
+  if (activeConfig) {
+    const cfgs = readConfigs();
+    if (cfgs[activeConfig]) { cfgs[activeConfig] = cfg; writeConfigs(cfgs); }
+  }
 }
 function loadSettings() {
   let s = null;
@@ -1447,6 +1470,8 @@ function loadSettings() {
   if ([4, 6, 8, 10, 12, 20, 100].includes(s.dieType)) dieType = s.dieType;
   if (typeof s.count === 'number' && isFinite(s.count)) count = Math.round(num(s.count, 1, 10, count));
   if (dieType === 100) count = 1;
+  setCameraState(s.cam);
+  if (typeof s.activeConfig === 'string') activeConfig = s.activeConfig;
 }
 
 /* ---- named configurations: save / load / delete, stored in localStorage ---- */
@@ -1461,7 +1486,7 @@ function writeConfigs(c) {
   try { localStorage.setItem(CFG_KEY, JSON.stringify(c)); } catch (e) {}
 }
 function currentConfig() {
-  return { dieType, count, weight, gravityMul, momentumMul, sizeMul, edgeMode };
+  return { dieType, count, weight, gravityMul, momentumMul, sizeMul, edgeMode, cam: getCameraState() };
 }
 function applyConfig(cfg) {
   const num = (v, lo, hi, def) => (typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def);
@@ -1474,6 +1499,7 @@ function applyConfig(cfg) {
   sizeMul = num(cfg.sizeMul, 1, 4, sizeMul);
   if (cfg.edgeMode === 0 || cfg.edgeMode === 1 || cfg.edgeMode === 2) edgeMode = cfg.edgeMode;
   world.gravity.set(0, -24 * gravityMul, 0);
+  setCameraState(cfg.cam);
   // refresh dice already on the table so size/edges changes are visible immediately
   for (const d of activeDice) {
     const info = getType(d.sides, sizeMul);
@@ -1502,35 +1528,45 @@ function renderConfigs(selectName) {
     $cfgList.disabled = false;
     for (const n of names) {
       const o = document.createElement('option');
-      o.value = n; o.textContent = n;
+      o.value = n; o.textContent = n === activeConfig ? n + ' \u2713 (auto-saved)' : n;
       $cfgList.appendChild(o);
     }
     if (prev && names.includes(prev)) $cfgList.value = prev;
   }
 }
+function loadConfig(name) {
+  if (!name) return;
+  const cfg = readConfigs()[name];
+  if (!cfg) return;
+  activeConfig = name;
+  applyConfig(cfg);
+  renderConfigs(name);
+}
 document.getElementById('cfgSave').onclick = () => {
-  const name = $cfgName.value.trim();
-  if (!name) { $cfgName.focus(); return; }
+  // saving makes this named config the active one; every later change is
+  // auto-saved into it, so there is no separate Save tap.
+  const name = $cfgName.value.trim() || ($cfgList.value && !$cfgList.disabled ? $cfgList.value : '');
+  if (!name || $cfgList.disabled && !$cfgName.value.trim()) { $cfgName.focus(); return; }
+  activeConfig = name;
   const cfgs = readConfigs();
   cfgs[name] = currentConfig();
   writeConfigs(cfgs);
   $cfgName.value = '';
   renderConfigs(name);
 };
-document.getElementById('cfgLoad').onclick = () => {
-  const name = $cfgList.value;
-  if (!name) return;
-  const cfg = readConfigs()[name];
-  if (cfg) applyConfig(cfg);
-};
+document.getElementById('cfgLoad').onclick = () => loadConfig($cfgList.value);
+$cfgList.onchange = () => { if ($cfgList.value) loadConfig($cfgList.value); };
 document.getElementById('cfgDel').onclick = () => {
   const name = $cfgList.value;
   if (!name) return;
   const cfgs = readConfigs();
   delete cfgs[name];
   writeConfigs(cfgs);
+  if (activeConfig === name) activeConfig = null;
+  saveSettings();
   renderConfigs('');
 };
+controls.addEventListener('end', saveSettings);   // camera orbit/zoom auto-saves
 renderConfigs();
 function renderHistory() {
   $hist.innerHTML = '';
