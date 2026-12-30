@@ -99,6 +99,13 @@
   .hist-head { display:flex; justify-content:space-between; align-items:center; margin-top:12px; }
   #clear { font-size:11px; padding:4px 10px; border-radius:6px; border:1px solid rgba(255,255,255,.14); background:none; color:#8a94a0; cursor:pointer; }
   #clear:hover { color:#e8e4d8; }
+  #cfgRow { display:flex; align-items:center; gap:6px; }
+  #cfgList { flex:1; min-width:0; height:32px; border-radius:8px; border:1px solid rgba(255,255,255,.14); background:rgba(255,255,255,.05); color:#e8e4d8; font-size:13px; padding:0 6px; }
+  #cfgList option { background:#141a22; color:#e8e4d8; }
+  #cfgRow button { height:32px; padding:0 10px; border-radius:8px; border:1px solid rgba(255,255,255,.14); background:none; color:#cfd6dd; font-size:12px; cursor:pointer; }
+  #cfgRow button:hover { color:#e8e4d8; background:rgba(255,255,255,.12); }
+  #cfgName { flex:1; min-width:0; height:32px; border-radius:8px; border:1px solid rgba(255,255,255,.14); background:rgba(255,255,255,.05); color:#e8e4d8; font-size:13px; padding:0 8px; box-sizing:border-box; }
+  #cfgName::placeholder { color:#6b7682; }
   #history { list-style:none; overflow-y:auto; flex:1; min-height:60px; margin-top:6px; scrollbar-width:thin; scrollbar-color:#3a4450 transparent; }
   #history li {
     display:flex; justify-content:space-between; align-items:center; gap:8px;
@@ -174,6 +181,16 @@
   <div class="row" id="momentumRow">
     <input id="momentum" type="range" min="100" max="1000" step="25" value="100">
     <span id="momentumVal">1.0×</span>
+  </div>
+  <div class="lbl">Configuration</div>
+  <div class="row" id="cfgRow">
+    <select id="cfgList" aria-label="Saved configurations"></select>
+    <button id="cfgLoad" title="Load selected configuration">Load</button>
+    <button id="cfgDel" title="Delete selected configuration">Del</button>
+  </div>
+  <div class="row" id="cfgRow2" style="margin-top:6px">
+    <input id="cfgName" type="text" maxlength="40" placeholder="Name this configuration" aria-label="Configuration name">
+    <button id="cfgSave" title="Save current configuration">Save</button>
   </div>
   <button id="roll">ROLL</button>
   <div id="last"></div>
@@ -1361,12 +1378,12 @@ for (const s of [4, 6, 8, 10, 12, 20, 100]) {
   const b = document.createElement('button');
   b.textContent = 'd' + s;
   if (s === 100) b.className = 'special';
-  b.onclick = () => { dieType = s; if (s === 100) count = 1; syncUI(); };
+  b.onclick = () => { dieType = s; if (s === 100) count = 1; syncUI(); saveSettings(); };
   b.dataset.sides = s;
   $types.appendChild(b);
 }
-document.getElementById('minus').onclick = () => { count = Math.max(1, count - 1); syncUI(); };
-document.getElementById('plus').onclick = () => { count = Math.min(10, count + 1); syncUI(); };
+document.getElementById('minus').onclick = () => { count = Math.max(1, count - 1); syncUI(); saveSettings(); };
+document.getElementById('plus').onclick = () => { count = Math.min(10, count + 1); syncUI(); saveSettings(); };
 document.getElementById('weight').oninput = (e) => { weight = e.target.value / 100; syncUI(); saveSettings(); };
 document.getElementById('gravity').oninput = (e) => { gravityMul = e.target.value / 100; world.gravity.set(0, -24 * gravityMul, 0); syncUI(); saveSettings(); };
 document.getElementById('momentum').oninput = (e) => { momentumMul = e.target.value / 100; syncUI(); saveSettings(); };
@@ -1384,7 +1401,8 @@ document.getElementById('edges').oninput = (e) => {
   }
   saveSettings();
 };
-loadSettings();                             // slider positions survive a reload
+loadSettings();                             // last-used config survives a reload
+syncUI();
 weight = Math.max(1, weight);
 world.gravity.set(0, -24 * gravityMul, 0);
 document.getElementById('clear').onclick = () => { history = []; saveHistory(); renderHistory(); };
@@ -1414,7 +1432,7 @@ function saveHistory() {
 }
 // slider settings (weight, gravity, momentum, size are multipliers; edges is a 0-2 mode)
 function saveSettings() {
-  try { localStorage.setItem('diceSettings', JSON.stringify({ weight, gravityMul, momentumMul, sizeMul, edgeMode })); } catch (e) {}
+  try { localStorage.setItem('diceSettings', JSON.stringify({ dieType, count, weight, gravityMul, momentumMul, sizeMul, edgeMode })); } catch (e) {}
 }
 function loadSettings() {
   let s = null;
@@ -1426,7 +1444,94 @@ function loadSettings() {
   momentumMul = num(s.momentumMul, 1, 10, momentumMul);
   sizeMul = num(s.sizeMul, 1, 4, sizeMul);
   if (s.edgeMode === 0 || s.edgeMode === 1 || s.edgeMode === 2) edgeMode = s.edgeMode;
+  if ([4, 6, 8, 10, 12, 20, 100].includes(s.dieType)) dieType = s.dieType;
+  if (typeof s.count === 'number' && isFinite(s.count)) count = Math.round(num(s.count, 1, 10, count));
+  if (dieType === 100) count = 1;
 }
+
+/* ---- named configurations: save / load / delete, stored in localStorage ---- */
+const CFG_KEY = 'diceConfigs';
+function readConfigs() {
+  try {
+    const c = JSON.parse(localStorage.getItem(CFG_KEY) || '{}');
+    return c && typeof c === 'object' && !Array.isArray(c) ? c : {};
+  } catch (e) { return {}; }
+}
+function writeConfigs(c) {
+  try { localStorage.setItem(CFG_KEY, JSON.stringify(c)); } catch (e) {}
+}
+function currentConfig() {
+  return { dieType, count, weight, gravityMul, momentumMul, sizeMul, edgeMode };
+}
+function applyConfig(cfg) {
+  const num = (v, lo, hi, def) => (typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def);
+  if ([4, 6, 8, 10, 12, 20, 100].includes(cfg.dieType)) dieType = cfg.dieType;
+  if (typeof cfg.count === 'number' && isFinite(cfg.count)) count = Math.round(num(cfg.count, 1, 10, count));
+  if (dieType === 100) count = 1;
+  weight = num(cfg.weight, 1, 5, weight);
+  gravityMul = num(cfg.gravityMul, 1, 5, gravityMul);
+  momentumMul = num(cfg.momentumMul, 1, 10, momentumMul);
+  sizeMul = num(cfg.sizeMul, 1, 4, sizeMul);
+  if (cfg.edgeMode === 0 || cfg.edgeMode === 1 || cfg.edgeMode === 2) edgeMode = cfg.edgeMode;
+  world.gravity.set(0, -24 * gravityMul, 0);
+  // refresh dice already on the table so size/edges changes are visible immediately
+  for (const d of activeDice) {
+    const info = getType(d.sides, sizeMul);
+    d.info = info;
+    d.sizeMul = sizeMul;
+    d.mesh.geometry = info.geo;
+    d.mesh.material.map = info.tex;
+    d.mesh.material.needsUpdate = true;
+  }
+  syncUI();
+  saveSettings();
+}
+const $cfgList = document.getElementById('cfgList');
+const $cfgName = document.getElementById('cfgName');
+function renderConfigs(selectName) {
+  const cfgs = readConfigs();
+  const names = Object.keys(cfgs).sort((a, b) => a.localeCompare(b));
+  const prev = selectName !== undefined ? selectName : $cfgList.value;
+  $cfgList.innerHTML = '';
+  if (!names.length) {
+    const o = document.createElement('option');
+    o.value = ''; o.textContent = 'No saved configurations';
+    $cfgList.appendChild(o);
+    $cfgList.disabled = true;
+  } else {
+    $cfgList.disabled = false;
+    for (const n of names) {
+      const o = document.createElement('option');
+      o.value = n; o.textContent = n;
+      $cfgList.appendChild(o);
+    }
+    if (prev && names.includes(prev)) $cfgList.value = prev;
+  }
+}
+document.getElementById('cfgSave').onclick = () => {
+  const name = $cfgName.value.trim();
+  if (!name) { $cfgName.focus(); return; }
+  const cfgs = readConfigs();
+  cfgs[name] = currentConfig();
+  writeConfigs(cfgs);
+  $cfgName.value = '';
+  renderConfigs(name);
+};
+document.getElementById('cfgLoad').onclick = () => {
+  const name = $cfgList.value;
+  if (!name) return;
+  const cfg = readConfigs()[name];
+  if (cfg) applyConfig(cfg);
+};
+document.getElementById('cfgDel').onclick = () => {
+  const name = $cfgList.value;
+  if (!name) return;
+  const cfgs = readConfigs();
+  delete cfgs[name];
+  writeConfigs(cfgs);
+  renderConfigs('');
+};
+renderConfigs();
 function renderHistory() {
   $hist.innerHTML = '';
   for (const h of history.slice(0, 100)) {
