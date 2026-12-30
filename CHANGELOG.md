@@ -1,0 +1,9 @@
+# Changelog — Dice Table
+
+The version number is fixed at **1.2.28** for app and APK builds. Changes are logged here instead; each APK build increments Android `versionCode` so it installs as an update over the previous one (versionCode 6 = current).
+
+## Unreleased (version string 1.2.28, versionCode 6)
+- Android app: configurations panel — save named configurations (die type, count, edges, size, weight, gravity, momentum), load, delete; last-used setup remembered across restarts.
+- Android app: follows device orientation (`fullSensor`) instead of being locked to landscape.
+- Android app: standalone build — assets served to the WebView from inside the APK via request interception, no localhost server, no INTERNET permission, blocked network loads, fully offline.
+- Android app: initial APK of the Dice Roller v1.2.28 web app (WebView wrapper, fullscreen, screen kept on).
