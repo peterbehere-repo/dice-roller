@@ -1260,7 +1260,7 @@ addEventListener('pointerdown', ensureAudio, { once:false });
 addEventListener('keydown', ensureAudio, { once:false });
 addEventListener('touchstart', ensureAudio, { once:false, passive:true });
 let lastSound = 0;
-const SOUND_NAMES = ['Classic', 'Wood', 'Glass', 'Metal', 'Felt'];
+const SOUND_NAMES = ['Classic', 'Wood', 'Glass', 'Metal', 'Felt', 'Dog', 'Cat'];
 let soundStyle = 0;
 let noiseBuf = null;
 function getNoise() {
@@ -1311,6 +1311,33 @@ function playHit(style, impact, t) {
       noiseHit(t, vol * 0.6, 0.06, 320, 0.6);
       toneHit(t, 'sine', 110, 60, vol * 0.35, 0.06);
       break;
+    case 5: { // Dog: short two-part bark ("ruff") — pitch drop + breathy noise
+      const f0 = 300 + Math.random() * 80;
+      toneHit(t, 'sawtooth', f0, f0 * 0.45, vol * 0.55, 0.13);
+      noiseHit(t, vol * 0.5, 0.09, 1400, 1.2);
+      toneHit(t + 0.10, 'sawtooth', f0 * 1.1, f0 * 0.5, vol * 0.35, 0.10);
+      break;
+    }
+    case 6: { // Cat: rising-then-falling "meow" glide with a soft vibrato
+      const base = 620 + Math.random() * 120;
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      const lfo = audioCtx.createOscillator(), lg = audioCtx.createGain();
+      const dur = 0.42;
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(base * 0.75, t);
+      o.frequency.linearRampToValueAtTime(base * 1.35, t + dur * 0.35);
+      o.frequency.linearRampToValueAtTime(base * 0.7, t + dur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(vol * 0.7, t + 0.05);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      lfo.frequency.value = 11; lg.gain.value = 22;
+      lfo.connect(lg).connect(o.frequency);
+      o.connect(g).connect(audioCtx.destination);
+      o.start(t); o.stop(t + dur + 0.02);
+      lfo.start(t); lfo.stop(t + dur + 0.02);
+      noiseHit(t, vol * 0.12, dur * 0.6, 2200, 1.5);
+      break;
+    }
     default: // Classic: original triangle clack
       toneHit(t, 'triangle', 140 + Math.random() * 160, 70, vol, 0.09);
   }
